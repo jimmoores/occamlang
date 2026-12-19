@@ -8,6 +8,7 @@
 
 import { readFile, writeFile, mkdir, readdir, cp, rm, stat } from "node:fs/promises";
 import { join, relative, dirname, posix } from "node:path";
+import { loadPapers, paperPage, paperListHtml } from "./tools/archive.mjs";
 
 const SRC = "src";
 const OUT = "dist";
@@ -39,6 +40,33 @@ function parseMeta(src, file) {
 
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 
+function render(layout, { rel, meta, body, head = "" }) {
+  const depth = rel.split("/").length - 1;
+  const root = depth ? "../".repeat(depth) : "./";
+  const nav = NAV.map(
+    (n) =>
+      `<a href="${root}${n.href}"${n.section === meta.section ? ' aria-current="page"' : ""}>${n.label}</a>`
+  ).join("\n        ");
+  const title =
+    meta.fullTitle || (meta.title === "occam" ? "occam — the language of communicating processes" : `${meta.title} — occam`);
+  // function replacers so "$" in content is never treated as a replacement pattern
+  return layout
+    .replaceAll("{{title}}", () => esc(title))
+    .replaceAll("{{description}}", () => esc(meta.description || ""))
+    .replaceAll("{{section}}", () => esc(meta.section || ""))
+    .replaceAll("{{canonical}}", () => `https://occamlang.org/${rel === "index.html" ? "" : rel}`)
+    .replace("{{head}}", () => head)
+    .replace("{{nav}}", () => nav)
+    .replace("{{content}}", () => body.replaceAll("{{root}}", root))
+    .replaceAll("{{root}}", root);
+}
+
+async function emit(rel, html) {
+  const dest = join(OUT, rel);
+  await mkdir(dirname(dest), { recursive: true });
+  await writeFile(dest, html);
+}
+
 async function build() {
   await rm(OUT, { recursive: true, force: true });
   await mkdir(OUT, { recursive: true });
@@ -52,31 +80,35 @@ async function build() {
   const pages = (await walk(join(SRC, "pages"))).filter((p) => p.endsWith(".html"));
   const urls = [];
 
+  const archive = await loadPapers(join(SRC, "assets", "data"));
+
   for (const file of pages) {
     const rel = relative(join(SRC, "pages"), file).split("\\").join("/");
-    const depth = rel.split("/").length - 1;
-    const root = depth ? "../".repeat(depth) : "./";
-    const { meta, body } = parseMeta(await readFile(file, "utf8"), file);
-
-    const nav = NAV.map(
-      (n) =>
-        `<a href="${root}${n.href}"${n.section === meta.section ? ' aria-current="page"' : ""}>${n.label}</a>`
-    ).join("\n        ");
-
-    const title = meta.title === "occam" ? "occam — the language of communicating processes" : `${meta.title} — occam`;
-    const html = layout
-      .replaceAll("{{title}}", esc(title))
-      .replaceAll("{{description}}", esc(meta.description || ""))
-      .replaceAll("{{section}}", esc(meta.section || ""))
-      .replaceAll("{{canonical}}", `https://occamlang.org/${rel === "index.html" ? "" : rel}`)
-      .replace("{{nav}}", nav)
-      .replace("{{content}}", body.replaceAll("{{root}}", root))
-      .replaceAll("{{root}}", root);
-
-    const dest = join(OUT, rel);
-    await mkdir(dirname(dest), { recursive: true });
-    await writeFile(dest, html);
+    let { meta, body } = parseMeta(await readFile(file, "utf8"), file);
+    if (rel === "archive.html") {
+      body = body
+        .replace("{{paper-list}}", () => paperListHtml(archive.papers, "{{root}}"))
+        .replaceAll("{{paper-total}}", String(archive.papers.length));
+    }
+    await emit(rel, render(layout, { rel, meta, body }));
     urls.push(rel === "index.html" ? "" : rel);
+  }
+
+  // One page per paper. Prev/next walk the paper's proceedings in WoTUG order,
+  // or the hand-picked key papers by year.
+  const groups = new Map();
+  for (const p of archive.papers) {
+    const g = p.proc != null ? `proc:${p.proc}` : "key";
+    if (!groups.has(g)) groups.set(g, []);
+    groups.get(g).push(p);
+  }
+  for (const [g, list] of groups) {
+    if (g !== "key") list.sort((a, b) => a.id - b.id);
+    for (const [i, p] of list.entries()) {
+      const page = paperPage(p, { ...archive, prev: list[i - 1], next: list[i + 1] });
+      await emit(page.rel, render(layout, page));
+      urls.push(page.rel);
+    }
   }
 
   const sitemap =
@@ -84,7 +116,7 @@ async function build() {
     urls.sort().map((u) => `  <url><loc>https://occamlang.org/${posix.normalize(u).replace(/^\.$/, "")}</loc></url>`).join("\n") +
     `\n</urlset>\n`;
   await writeFile(join(OUT, "sitemap.xml"), sitemap);
-  console.log(`built ${pages.length} pages → ${OUT}/`);
+  console.log(`built ${pages.length} pages + ${archive.papers.length} paper pages → ${OUT}/`);
 }
 
 build().catch((e) => {

@@ -27,9 +27,11 @@
         </select>
       </div>
       <div class="chips" id="paper-topics" role="group" aria-label="Filter by topic" style="margin-bottom:1rem"></div>
-      <ol class="paper-list" id="paper-list" aria-live="polite"></ol>
+      <ol class="paper-list" id="paper-list" aria-live="polite">
+{{paper-list}}
+      </ol>
       <div class="btn-row" style="justify-content:center"><button class="btn ghost" type="button" id="paper-more" hidden>Show more</button></div>
-      <noscript><p>The paper list needs JavaScript. The raw data is in <a href="{{root}}assets/data/papers.js">papers.js</a> and <a href="{{root}}assets/data/wotug.js">wotug.js</a>.</p></noscript>
+      <noscript><p class="muted">Search and filters need JavaScript; all {{paper-total}} papers are listed above. The raw data is in <a href="{{root}}assets/data/papers.js">papers.js</a> and <a href="{{root}}assets/data/wotug.js">wotug.js</a>.</p></noscript>
     </div>
   </details>
 
@@ -89,6 +91,12 @@
   function href(u) { return /^https?:/.test(u) ? u : ROOT + u; }
   var procs = window.WOTUG_PROCS || {};
   function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;"); }
+  // must match slug() and the page paths in tools/archive.mjs
+  function paperPage(p) {
+    if (p.id != null) return ROOT + "papers/wotug/" + p.id + ".html";
+    return ROOT + "papers/key/" + (p.year + "-" + p.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""))
+      .slice(0, 80).replace(/-$/, "") + ".html";
+  }
   function norm(t) { return String(t).toLowerCase().replace(/[^a-z0-9]+/g, ""); }
   function procName(id) {
     var p = procs[id];
@@ -98,7 +106,7 @@
   // curated entries first; WoTUG records with the same title are folded into them
   var curated = (window.OCCAM_PAPERS || []).map(function (p) {
     return { year: p.year, authors: p.authors, title: p.title, venue: p.venue, topics: p.topics,
-      links: Object.assign({}, p.links), note: p.note || "", abstract: "", key: true, proc: null };
+      links: Object.assign({}, p.links), note: p.note || "", abstract: "", key: true, proc: null, id: null };
   });
   var byTitle = {};
   curated.forEach(function (p) { byTitle[norm(p.title)] = p; });
@@ -112,10 +120,11 @@
       Object.keys(links).forEach(function (k) { if (!dup.links[k]) dup.links[k] = links[k]; });
       dup.abstract = dup.abstract || w.x || "";
       dup.proc = w.p;
+      dup.id = w.id;
       return;
     }
     papers.push({ year: w.y || (procs[w.p] && procs[w.p].year) || 0, authors: w.a || "", title: w.t,
-      venue: venue, topics: w.k || [], links: links, note: "", abstract: w.x || "", key: false, proc: w.p });
+      venue: venue, topics: w.k || [], links: links, note: "", abstract: w.x || "", key: false, proc: w.p, id: w.id });
   });
 
   var topics = ["all", "language", "csp", "implementation", "hardware", "design", "education", "manual"];
@@ -167,7 +176,7 @@
       return '<a href="' + esc(href(p.links[k])) + '">' + esc(k) + " →</a>";
     }).join("");
     return '<li class="paper' + (p.key ? " key" : "") + '"><div class="yr">' + (p.year || "") + "</div><div>" +
-      '<div class="t">' + esc(p.title) + (p.key ? ' <span class="tag key-tag">key</span>' : "") + "</div>" +
+      '<div class="t"><a href="' + esc(paperPage(p)) + '">' + esc(p.title) + "</a>" + (p.key ? ' <span class="tag key-tag">key</span>' : "") + "</div>" +
       '<div class="a">' + esc(p.authors) + (p.authors ? " · " : "") + '<span class="v">' + esc(p.venue) + "</span></div>" +
       (p.note ? '<div class="n">' + esc(p.note) + "</div>" : "") +
       (p.abstract ? '<details class="abstract"><summary>abstract</summary><p>' + esc(p.abstract) + "</p></details>" : "") +
