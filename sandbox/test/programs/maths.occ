@@ -1,0 +1,9 @@
+#INCLUDE "course.module"
+#INCLUDE "maths.module"
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  REAL64 r:
+  SEQ
+    r := DSQRT (2.0)
+    out.int (INT ROUND (r * 1000000.0), 0, scr!)
+    out.string ("*n", 0, scr!)
+:

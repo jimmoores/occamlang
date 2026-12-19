@@ -1,0 +1,287 @@
+--
+--	sketch.occ -- drawing in a canvas with the mouse
+--	Copyright (C) 2026 The Razor developers
+--
+--	This program is free software; you can redistribute it and/or modify
+--	it under the terms of the GNU General Public License as published by
+--	the Free Software Foundation; either version 2 of the License, or
+--	(at your option) any later version.
+--
+--	This program is distributed in the hope that it will be useful,
+--	but WITHOUT ANY WARRANTY; without even the implied warranty of
+--	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+--	GNU General Public License for more details.
+--
+--	You should have received a copy of the GNU General Public License
+--	along with this program; if not, write to the Free Software
+--	Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
+--
+
+--** Drawing with the mouse.
+--
+-- A canvas is the paper.  With the left button held the mouse draws; the
+-- right button takes the next colour, the middle button a clean sheet,
+-- and the wheel makes the pen wider or narrower.  The frame of the paper
+-- shows whether the pointer is over it.  A line under the canvas says
+-- what the pen is like, and a button ends the program.
+--
+-- The events of the canvas go through three processes: a pump, which
+-- takes them from the page; the decoder of the dom module, which turns
+-- them into the messages of a mouse; and the painter, which draws.  The
+-- button has a process of its own, and the painter waits for both.
+
+#INCLUDE "course.module"
+#INCLUDE "canvas.module"
+
+--{{{  constants
+VAL INT WIDTH IS 480:
+VAL INT HEIGHT IS 320:
+VAL INT PAPER IS #FFFFFF:
+VAL []INT COLOURS IS [#000000, #D02020, #2060D0, #20A040]:
+VAL [][]BYTE COLOUR.NAMES IS ["black", "red  ", "blue ", "green"]:
+VAL INT NARROWEST IS 1:
+VAL INT WIDEST IS 15:
+--}}}
+
+--{{{  PROC describe
+--* Say in the page what the pen is like.
+PROC describe (VAL DOM.NODE status, VAL INT colour, width, strokes)
+  [80]BYTE text:
+  INITIAL INT length IS 0:
+  --{{{  PROC add, PROC add.int
+  PROC add (VAL []BYTE s)
+    SEQ
+      [text FROM length FOR SIZE s] := s
+      length := length + (SIZE s)
+  :
+  PROC add.int (VAL INT n)
+    [10]BYTE digits:
+    INITIAL INT first IS SIZE digits:
+    INITIAL INT rest IS n:
+    SEQ
+      SEQ i = 0 FOR SIZE digits
+        digits[i] := '0'
+      first := first - 1
+      digits[first] := BYTE ((INT '0') + (rest \ 10))
+      rest := rest / 10
+      WHILE rest > 0
+        SEQ
+          first := first - 1
+          digits[first] := BYTE ((INT '0') + (rest \ 10))
+          rest := rest / 10
+      add ([digits FROM first])
+  :
+  --}}}
+  SEQ
+    SEQ i = 0 FOR SIZE text
+      text[i] := ' '
+    add ("pen: ")
+    IF
+      IF i = 0 FOR SIZE COLOUR.NAMES[colour]
+        COLOUR.NAMES[colour][i] = ' '
+          add ([COLOUR.NAMES[colour] FOR i])
+      TRUE
+        add (COLOUR.NAMES[colour])
+    add (", ")
+    add.int (width)
+    IF
+      width = 1
+        add (" pixel wide; strokes: ")
+      TRUE
+        add (" pixels wide; strokes: ")
+    add.int (strokes)
+    dom.set.text (status, [text FOR length])
+:
+--}}}
+--{{{  PROC painter
+--* Draw what the mouse says, until the button is clicked.
+-- @param canvas The paper
+-- @param status The element that says what the pen is like
+-- @param queue The queue that the events of the canvas come from
+-- @param mouse What the mouse does on the canvas
+-- @param clicks The clicks of the button
+-- @param stop.clicks Ends the process that reports the clicks
+-- @param strokes How often the pen was put down
+PROC painter (VAL DOM.NODE canvas, status, VAL DOM.QUEUE queue, CHAN DOM.MOUSE mouse?,
+              CHAN DOM.EVENT clicks?, CHAN BOOL stop.clicks!, RESULT INT strokes)
+  INITIAL INT colour IS 0:
+  INITIAL INT width IS 3:
+  INITIAL BOOL drawing IS FALSE:
+  INITIAL BOOL running IS TRUE:
+  INT last.x, last.y:
+  SEQ
+    strokes := 0
+    last.x, last.y := 0, 0
+    canvas.set.stroke (canvas, COLOURS[colour])
+    canvas.set.line.width (canvas, REAL32 ROUND width)
+    describe (status, colour, width, strokes)
+    WHILE running
+      ALT
+        mouse ? CASE
+          INT button, x, y, modifiers:
+          mouse.down; button; x; y; modifiers
+            CASE button
+              0
+                --{{{  the pen goes down: a dot, and the start of a line
+                SEQ
+                  drawing := TRUE
+                  strokes := strokes + 1
+                  last.x, last.y := x, y
+                  canvas.line (canvas, x, y, x, y)
+                  describe (status, colour, width, strokes)
+                --}}}
+              1
+                --{{{  a clean sheet
+                SEQ
+                  canvas.set.fill (canvas, PAPER)
+                  canvas.fill.rect (canvas, 0, 0, WIDTH, HEIGHT)
+                  strokes := 0
+                  describe (status, colour, width, strokes)
+                --}}}
+              2
+                --{{{  the next colour
+                SEQ
+                  colour := (colour + 1) \ (SIZE COLOURS)
+                  canvas.set.stroke (canvas, COLOURS[colour])
+                  describe (status, colour, width, strokes)
+                --}}}
+              ELSE
+                SKIP
+          INT button, x, y, modifiers:
+          mouse.up; button; x; y; modifiers
+            IF
+              button = 0
+                drawing := FALSE
+              TRUE
+                SKIP
+          INT x, y, buttons:
+          mouse.move; x; y; buttons
+            IF
+              drawing AND ((buttons /\ DOM.BUTTONS.LEFT) <> 0)
+                --{{{  the pen is down: a line from where it was
+                SEQ
+                  canvas.line (canvas, last.x, last.y, x, y)
+                  last.x, last.y := x, y
+                --}}}
+              TRUE
+                drawing := FALSE
+          INT dx, dy, x, y:
+          mouse.wheel; dx; dy; x; y
+            --{{{  away from the user: a wider pen; towards the user: a narrower one
+            SEQ
+              IF
+                (dy < 0) AND (width < WIDEST)
+                  width := width + 2
+                (dy > 0) AND (width > NARROWEST)
+                  width := width - 2
+                TRUE
+                  SKIP
+              canvas.set.line.width (canvas, REAL32 ROUND width)
+              describe (status, colour, width, strokes)
+            --}}}
+          mouse.enter
+            dom.set.style (canvas, "border-color", "#2060d0")
+          mouse.leave
+            dom.set.style (canvas, "border-color", "#888888")
+          mouse.shutdown
+            SKIP
+        DOM.EVENT event:
+        clicks ? event
+          running := event[type] <> DOM.ET.CLICK
+    --{{{  end the processes that report events: each sends what it still has, and says when that was all
+    PAR
+      SEQ
+        dom.close.queue (queue)
+        stop.clicks ! TRUE
+      INITIAL BOOL more IS TRUE:
+      WHILE more
+        mouse ? CASE
+          INT a, b, c, d:
+          mouse.down; a; b; c; d
+            SKIP
+          INT a, b, c, d:
+          mouse.up; a; b; c; d
+            SKIP
+          INT a, b, c:
+          mouse.move; a; b; c
+            SKIP
+          INT a, b, c, d:
+          mouse.wheel; a; b; c; d
+            SKIP
+          mouse.enter
+            SKIP
+          mouse.leave
+            SKIP
+          mouse.shutdown
+            more := FALSE
+      DOM.EVENT event:
+      SEQ
+        clicks ? event
+        WHILE event[type] <> DOM.ET.SHUTDOWN
+          clicks ? event
+    --}}}
+:
+--}}}
+--{{{  PROC in.the.page
+PROC in.the.page (CHAN BYTE scr!)
+  DOM.NODE canvas, context, status, done:
+  DOM.QUEUE queue:
+  INT strokes:
+  SEQ
+    --{{{  the paper, the line under it and the button
+    canvas.open (WIDTH, HEIGHT, canvas)
+    dom.set.attribute (canvas, "id", "sketch")
+    dom.set.style (canvas, "border", "2px solid #888888")
+    -- a margin of paper round the drawing: the places of the mouse are
+    -- still those of the pixels drawn there
+    dom.set.style (canvas, "padding", "6px")
+    dom.set.style (canvas, "background", "#ffffff")
+    dom.set.style (canvas, "cursor", "crosshair")
+    canvas.set.fill (canvas, PAPER)
+    canvas.fill.rect (canvas, 0, 0, WIDTH, HEIGHT)
+    -- what the canvas module has no operation for, it has the context for
+    canvas.context (canvas, context)
+    dom.set.string (context, "lineCap", "round")
+    dom.set.string (context, "lineJoin", "round")
+    dom.release (context)
+    dom.add (DOM.STAGE, "p", "", status)
+    dom.set.attribute (status, "id", "status")
+    dom.add (DOM.STAGE, "button", "Done", done)
+    dom.set.attribute (done, "id", "done")
+    --}}}
+    --{{{  what the mouse does on the paper
+    dom.open.queue (queue)
+    -- the pen stays down when the pointer leaves the paper with the button held
+    dom.listen (queue, canvas, (DOM.ET.MOUSEBUTTONDOWN \/ DOM.ET.MOUSEBUTTONUP) \/ DOM.ET.MOUSEMOTION, DOM.EF.GRAB)
+    dom.listen (queue, canvas, DOM.ET.ENTER \/ DOM.ET.LEAVE, 0)
+    -- the wheel changes the pen and does not move the page
+    dom.listen (queue, canvas, DOM.ET.WHEEL, DOM.EF.PREVENT.DEFAULT)
+    -- the right button takes a colour and does not open a menu
+    dom.listen.named (queue, canvas, "contextmenu", DOM.EF.PREVENT.DEFAULT \/ DOM.EF.DISCARD, 0)
+    --}}}
+    CHAN DOM.EVENT events, clicks:
+    CHAN DOM.MOUSE mouse:
+    CHAN BOOL stop.clicks:
+    PAR
+      dom.pump (queue, events!)
+      dom.mouse.decoder (events?, mouse!)
+      dom.events (done, DOM.ET.CLICK, 0, clicks!, stop.clicks?)
+      painter (canvas, status, queue, mouse?, clicks?, stop.clicks!, strokes)
+    dom.set.bool (done, "disabled", TRUE)
+    dom.set.style (canvas, "cursor", "default")
+    out.string ("sketch: done after ", 0, scr!)
+    out.int (strokes, 0, scr!)
+    out.string (" strokes*n", 0, scr!)
+:
+--}}}
+
+PROC sketch (CHAN BYTE kyb?, scr!, err!)
+  BOOL page:
+  SEQ
+    canvas.available (page)
+    IF
+      page
+        in.the.page (scr!)
+      TRUE
+        out.string ("sketch: there is no web page here to draw in*n", 0, scr!)
+:

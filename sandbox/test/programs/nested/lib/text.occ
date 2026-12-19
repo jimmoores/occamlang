@@ -1,0 +1,5 @@
+PROC prefix (CHAN BYTE out!)
+  SEQ i = 0 FOR 7
+    out ! "hello, "[i]
+:
+INT FUNCTION seven () IS 7:

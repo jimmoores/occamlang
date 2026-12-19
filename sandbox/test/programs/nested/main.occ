@@ -1,0 +1,8 @@
+#INCLUDE "course.module"
+#USE "lib/greet"
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  SEQ
+    greet ("nested", scr!)
+    out.int (answer (), 0, scr!)
+    out.string ("*n", 0, scr!)
+:

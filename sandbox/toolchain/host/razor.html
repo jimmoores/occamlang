@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Razor</title>
+<style>
+	:root { color-scheme: light dark; }
+	html, body { margin: 0; }
+	body {
+		padding: 20px;
+		font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+		color: #222;
+		background: #f3f2ee;
+	}
+	main { display: block; }
+	#razor { text-align: left; }
+	.razor-program .razor-term { border-radius: 4px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25); }
+	.razor-program .razor-term-focused { box-shadow: 0 0 0 2px #5b8def, 0 1px 4px rgba(0, 0, 0, 0.25); }
+	.razor-stage canvas { background: #000; }
+	.razor-message { max-width: 44em; }
+	@media (prefers-color-scheme: dark) {
+		body { color: #ddd; background: #232323; }
+	}
+</style>
+</head>
+<body>
+<!--razor:note-->
+<!--
+	razor.html: the page that a Razor WebAssembly program runs in.
+
+	As it stands this is the development page.  It loads the run time
+	from the files next to it and the program named in its address:
+
+	    razor.html?wasm=PROG.wasm[&arg=ARGUMENT]...[&plugin=FILE.js]...[&file=PATH]...[&cols=N][&rows=N]
+
+	(wasm, plugin and file are addresses on the server of this page,
+	relative to the page or not; each file is fetched and the program
+	finds it, read-only, under the path of its address).  An address
+	elsewhere (another server, data:, blob:) is refused: what the page
+	loads runs, or is read, with the page's own authority, which
+	includes reading whatever its server serves.  The page needs http
+	or https, because browsers load neither modules nor other files for
+	a page opened from file://.  razor-serve.mjs serves a directory on
+	this machine for that purpose.
+
+	razor-pack.mjs makes one self-contained page from this template (run
+	time, program and embedded files inside), which works from anywhere,
+	file:// included.  It replaces the title and the two regions marked
+	razor:note and razor:boot; the rest of this file is the page's
+	design and can be changed freely, as long as the element with the
+	id "razor" stays.
+-->
+<!--/razor:note-->
+<main id="razor"></main>
+<noscript>This page runs a WebAssembly program and needs JavaScript.</noscript>
+<!--razor:boot-->
+<script>
+	/* an ordinary script, because the module below does not even start on a page opened from a file */
+	if (location.protocol === 'file:') {
+		document.getElementById('razor').innerHTML = '<p class="razor-message">This page loads the Razor run time from the files next to it, which browsers only allow over http or https. Serve it from this machine (<code>node razor-serve.mjs PROG.wasm</code>), or pack the program into a single page that works from anywhere (<code>node razor-pack.mjs PROG.wasm -o PROG.html</code>).</p>';
+		document.documentElement.dataset.razorState = 'failed';
+	}
+</script>
+<script type="module">
+	import RazorRuntime from './razor-rt.js';
+	import RazorTerminal from './razor-term.js';
+	import RazorWeb from './razor-web.js';
+
+	const query = new URLSearchParams(location.search);
+	const root = document.getElementById('razor');
+	const wasm = query.get('wasm');
+	const get = async (url) => {
+		const response = await fetch(url);
+
+		if (!response.ok) {
+			throw new Error(`${url}: HTTP status ${response.status}`);
+		}
+		return new Uint8Array(await response.arrayBuffer());
+	};
+	/*
+	 * ADDRESS as a whole, when it is on the server of this page.  Anything
+	 * else is refused before it is loaded: a program or a plug-in from
+	 * elsewhere (a data: or blob: address included) would run with the
+	 * authority of this page, and could read and send away whatever this
+	 * server serves, and a link is all it would take.
+	 */
+	const own = (address) => {
+		const url = new URL(address, location.href);
+
+		if (url.origin !== location.origin || url.protocol !== location.protocol) {
+			throw new Error(`${address}: not on the server of this page, which loads nothing from elsewhere`);
+		}
+		return url.href;
+	};
+
+	if (!wasm) {
+		root.innerHTML = '<p class="razor-message">Name the program in the address of this page: <code>razor.html?wasm=PROG.wasm</code></p>';
+	} else {
+		try {
+			/* every address is looked at before anything is loaded */
+			[wasm, ...query.getAll('plugin'), ...query.getAll('file')].forEach(own);
+
+			const name = decodeURIComponent(new URL(wasm, location.href).pathname.split('/').pop()).replace(/\.wasm$/, '');
+			const names = query.getAll('plugin');
+			const plugins = [], files = [];
+
+			/* plug-ins: those named in the address, then those that razor-serve.mjs lists (another server has no such list) */
+			try {
+				const list = await fetch('./razor-plugins.json');
+
+				if (list.ok) {
+					names.push(...await list.json());
+				}
+			} catch (e) {
+				/* only the named ones, then */
+			}
+			for (const file of new Set(names.map(own))) {
+				plugins.push({ file, factory: (await import(file)).default });
+			}
+			for (const file of query.getAll('file')) {
+				files.push([decodeURIComponent(new URL(file, location.href).pathname), await get(file)]);
+			}
+			/* the arguments (arg=) and the size of the terminal are taken from the address by boot () itself */
+			RazorWeb.boot({ runtime: RazorRuntime, Terminal: RazorTerminal, root, wasm: get(wasm), plugins, files, config: { name, title: name } });
+		} catch (e) {
+			root.textContent = 'razor: ' + e.message;
+			document.documentElement.dataset.razorState = 'failed';
+		}
+	}
+</script>
+<!--/razor:boot-->
+</body>
+</html>

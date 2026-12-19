@@ -1,0 +1,11 @@
+[
+  {"name": "hello", "title": "Hello world", "about": "The smallest program: one line to the screen channel.", "main": "hello.occ", "files": ["hello.occ"]},
+  {"name": "pipeline", "title": "A pipeline", "about": "Three processes in PAR, joined by two channels.", "main": "pipeline.occ", "files": ["pipeline.occ"]},
+  {"name": "commstime", "title": "Commstime", "about": "The classic benchmark of channel communication. It asks a question on the keyboard, then runs until you stop it.", "main": "commstime.occ", "files": ["commstime.occ"]},
+  {"name": "two-files", "title": "Two files", "about": "A main file that uses a separately compiled file (#USE) and includes a third (#INCLUDE).", "main": "main.occ", "files": ["main.occ", "util.occ", "settings.inc"]},
+  {"name": "bounce", "title": "Bouncing balls", "about": "A canvas animation in which every ball is its own process.", "main": "bounce.occ", "files": ["bounce.occ"]},
+  {"name": "sketch", "title": "Sketch", "about": "Draw on a canvas with the mouse: events of the page arrive on channels. From the Razor web library.", "main": "sketch.occ", "files": ["sketch.occ"]},
+  {"name": "form", "title": "A form", "about": "Buttons and a text field made and listened to by an occam program. From the Razor web library.", "main": "form.occ", "files": ["form.occ"]},
+  {"name": "mandelbrot", "title": "Mandelbrot in text", "about": "The Mandelbrot set in the terminal, in characters, computed by a farm of processes. From the Razor demos.", "main": "mandelbrot.occ", "files": ["mandelbrot.occ"]},
+  {"name": "mandelbrot-canvas", "title": "Mandelbrot on a canvas", "about": "A zoom into the Mandelbrot set, pixel by pixel: eight workers compute the rows and a painter copies them to a canvas.", "main": "mandelbrot.occ", "files": ["mandelbrot.occ"]}
+]

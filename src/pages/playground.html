@@ -1,113 +1,98 @@
-<!--meta {"title": "Playground", "description": "Plans for compiling and running occam in the browser, and an occam listing scratchpad.", "section": "learn"} -->
-<header class="page-head">
-  <div class="wrap">
-    <span class="kicker">Playground · in progress</span>
-    <h1>occam in your browser</h1>
-    <p class="lede">The goal is to edit, compile and run every example on this site without
-      installing anything. Here is the plan. Meanwhile, the scratchpad below lets you write occam
-      with folding and both listing styles.</p>
+<!--meta {"title": "Playground", "description": "Write, compile and run occam in your browser: the Razor compiler as WebAssembly, with a terminal and a canvas.", "section": "learn"} -->
+<link rel="stylesheet" href="{{root}}sandbox/app/sandbox.css">
+
+<div class="sbx" id="sandbox">
+  <p class="sbx-narrow">The sandbox is built for a keyboard and a wide screen. On a phone you can read and edit the examples, but compiling may be slow or run out of memory.</p>
+  <div class="sbx-bar">
+    <span class="kicker">occam sandbox</span>
+    <button class="btn small" type="button" id="sbx-run" disabled title="Compile and run (Ctrl+Enter)">&#9654; Run</button>
+    <button class="btn small ghost" type="button" id="sbx-stop" disabled>&#9632; Stop</button>
+    <span class="sbx-sep" aria-hidden="true"></span>
+    <button class="btn small ghost" type="button" id="sbx-new">New file</button>
+    <button class="btn small ghost" type="button" id="sbx-examples">Examples</button>
+    <button class="btn small ghost" type="button" id="sbx-import" title="Add files from this computer">Import</button>
+    <button class="btn small ghost" type="button" id="sbx-export" title="Download every file as one zip archive">Export zip</button>
+    <label class="sbx-check" title="Run-time errors name the PROC, the file and the line; programs are larger"><input type="checkbox" id="sbx-debug"> debug info</label>
+    <span class="sbx-status" id="sbx-status" role="status">This page needs JavaScript.</span>
   </div>
-</header>
-
-<div class="wrap">
-  <details class="fold" open id="scratchpad">
-    <summary><h2>Scratchpad</h2><span class="fold-hint">highlighting &amp; folds only, no execution yet</span></summary>
-    <div class="fold-body">
-      <div class="two-col" style="gap:1rem">
-        <div>
-          <label for="pg-src" class="kicker">source</label>
-          <textarea id="pg-src" spellcheck="false" style="width:100%;min-height:24rem;font-family:var(--mono);font-size:.88rem;line-height:1.55;padding:1rem;border:1px solid var(--rule-strong);border-radius:var(--radius);background:var(--code-bg);color:var(--code-ink);tab-size:2;resize:vertical">#INCLUDE "course.module"
-
-{{{ PROC hello
-PROC hello (CHAN BYTE out!)
-  SEQ i = 1 FOR 3
-    SEQ
-      out.string ("Hello, world! ", 0, out!)
-      out.int (i, 0, out!)
-      out.string ("*n", 0, out!)
-:
-}}}</textarea>
-          <div class="btn-row" style="margin-top:.75rem">
-            <button class="btn" type="button" disabled title="Coming soon">Run</button>
-            <span class="muted" style="align-self:center;font-size:.9rem">Use <code>{{{ title</code> / <code>}}}</code> for folds.</span>
-          </div>
-        </div>
-        <div>
-          <span class="kicker">listing</span>
-          <div id="pg-out"></div>
-        </div>
+  <div class="sbx-progress" id="sbx-progress" hidden><span></span></div>
+  <div class="sbx-body">
+    <aside class="sbx-files" aria-label="Files">
+      <h2>Files</h2>
+      <div id="sbx-files-list"></div>
+    </aside>
+    <section class="sbx-edit" aria-label="Editor">
+      <div class="sbx-tabs" id="sbx-tabs" role="tablist"></div>
+      <div class="sbx-editor-box">
+        <p class="sbx-empty" id="sbx-editor-empty">Choose a file on the left, make a new one, or open an example.</p>
+        <div class="sbx-editor" id="sbx-editor"></div>
       </div>
-    </div>
-  </details>
+    </section>
+    <div class="sbx-split" id="sbx-split" role="separator" aria-orientation="vertical" aria-label="Resize the output"></div>
+    <section class="sbx-out" aria-label="Output">
+      <div class="sbx-tabs" role="tablist">
+        <button type="button" role="tab" id="sbx-tab-program" aria-selected="true">Program</button>
+        <button type="button" role="tab" id="sbx-tab-build" aria-selected="false">Build</button>
+      </div>
+      <div class="sbx-pane" id="sbx-program"><p class="sbx-empty">Press Run. The program's terminal appears here, with whatever it draws above it.</p></div>
+      <div class="sbx-pane" id="sbx-build" hidden><ul id="sbx-problems"></ul><pre id="sbx-log"></pre></div>
+    </section>
+  </div>
+  <dialog id="sbx-dialog"></dialog>
+  <input type="file" id="sbx-file" multiple hidden>
+</div>
+<script>
+  // the sandbox fills the window below the site's header
+  (function () {
+    var h = document.querySelector(".site-header"), s = document.getElementById("sandbox");
+    function fit() { s.style.setProperty("--sbx-top", h.offsetHeight + "px"); }
+    fit(); addEventListener("resize", fit);
+  })();
+</script>
+<script type="module" src="{{root}}sandbox/app/main.js"></script>
 
-  <details class="fold" open id="plan">
-    <summary><h2>How it will work</h2></summary>
+<div class="wrap" style="margin-top:2.5rem">
+  <details class="fold" id="how">
+    <summary><h2>How it works</h2><span class="fold-hint">nothing leaves your browser</span></summary>
     <div class="fold-body prose">
-      <p>Everything in the Razor/KRoC toolchain needed to run occam is portable C, so the whole pipeline can
-        be compiled to <strong>WebAssembly</strong> and run in the browser with no server:</p>
+      <p>The sandbox is the <a href="https://github.com/jimmoores/razor">Razor</a> compiler chain, itself compiled to
+        <strong>WebAssembly</strong>. There is no server: your program is compiled and run in this page.</p>
       <div class="procnet">
         <script type="application/json">
-        { "title": "playground", "w": 720, "h": 200, "animate": true,
-          "caption": "Planned pipeline: every stage runs in the browser.",
+        { "title": "sandbox", "w": 760, "h": 200, "animate": true,
+          "caption": "Every stage is a WebAssembly program running in your browser.",
           "nodes": [
-            { "id": "ed", "label": "editor", "x": 90, "y": 100, "w": 110 },
-            { "id": "occ", "label": "occ21", "sub": "wasm", "x": 250, "y": 100, "w": 110 },
-            { "id": "lnk", "label": "linker", "sub": "bytecode", "x": 410, "y": 100, "w": 110 },
-            { "id": "tvm", "label": "TVM", "sub": "wasm", "x": 570, "y": 100, "w": 110 }
+            { "id": "ed", "label": "editor", "x": 70, "y": 100, "w": 96 },
+            { "id": "occ", "label": "occ21", "sub": "compiler", "x": 210, "y": 100, "w": 96 },
+            { "id": "tran", "label": "tranx86", "sub": "translator", "x": 350, "y": 100, "w": 96 },
+            { "id": "cc", "label": "clang", "sub": "C to wasm", "x": 490, "y": 100, "w": 96 },
+            { "id": "run", "label": "program", "sub": "CCSP kernel", "x": 630, "y": 100, "w": 96 }
           ],
           "chans": [
-            { "from": "ed", "to": "occ", "label": "source" },
-            { "from": "occ", "to": "lnk", "label": "etc" },
-            { "from": "lnk", "to": "tvm", "label": "tbc" },
-            { "from": "tvm", "to": [710, 60], "via": [[650, 60]], "label": "screen", "at": [680, 46] },
-            { "from": [710, 150], "to": "tvm", "via": [[650, 150]], "label": "keys", "at": [684, 164] }
+            { "from": "ed", "to": "occ", "label": "occam" },
+            { "from": "occ", "to": "tran", "label": "ETC" },
+            { "from": "tran", "to": "cc", "label": "C" },
+            { "from": "cc", "to": "run", "label": "wasm" },
+            { "from": "run", "to": [750, 60], "via": [[700, 60]], "label": "screen", "at": [726, 46] },
+            { "from": [750, 150], "to": "run", "via": [[700, 150]], "label": "keys", "at": [728, 164] }
           ] }
         </script>
       </div>
-      <ol>
-        <li><strong>Compiler.</strong> Build <code>occ21</code> from Razor with Emscripten. It reads
-          source and writes transputer-style intermediate code.</li>
-        <li><strong>Linker.</strong> Port the Transterpreter's bytecode linker to JavaScript or
-          WebAssembly.</li>
-        <li><strong>Runtime.</strong> The Transterpreter VM is already a small, portable C interpreter,
-          which makes it well suited to WebAssembly. Connect its <code>screen</code> and
-          <code>keyboard</code> channels to the page.</li>
-        <li><strong>Visualise.</strong> Because process networks are explicit in occam, the
-          playground can draw the running network as a live process diagram, with channels lighting up
-          as they communicate.</li>
-      </ol>
-      <p>Other routes: <a href="{{root}}implementations.html#spoc">SPoC</a> generates C, which could
-        be compiled to WebAssembly on a server, and the
-        <a href="https://nanochess.org/transputer_emulator.html">JavaScript transputer emulator</a>
-        can already run the original Inmos toolchain in a browser.</p>
-      <p>Want to help? See <a href="{{root}}about.html">contributing</a>.</p>
+      <ul>
+        <li><strong>Files.</strong> Your files are kept in this browser and are there when you come back. Some browsers clear
+          a site's data after a while without a visit, so use <em>Export zip</em> for anything you want to keep.</li>
+        <li><strong>Projects.</strong> A folder is a project. A file that another names with <code>#USE</code> is compiled
+          separately, first; a file named with <code>#INCLUDE</code> becomes part of the file that includes it. The file
+          marked <em>main</em> is where the program starts.</li>
+        <li><strong>Folds.</strong> Lines of the form <code>--{{{ title</code> and <code>--}}}</code> mark a fold, as in the
+          Inmos folding editors; the editor also folds on indentation.</li>
+        <li><strong>The page.</strong> A program's <code>screen</code> and <code>keyboard</code> channels are the terminal.
+          With <code>canvas.module</code> and <code>dom.module</code> it can also draw, and make and listen to elements of
+          the page: see the <em>Bouncing balls</em>, <em>Sketch</em> and <em>A form</em> examples.</li>
+        <li><strong>The compiler</strong> arrives in the background while you read or edit: the last stage is a C
+          compiler of about 25 MB, which your browser then keeps. The strip under the toolbar shows how far it is.</li>
+      </ul>
+      <p>The running program is isolated from this site: it cannot read your files or anything else here.</p>
     </div>
   </details>
 </div>
-
-<script>
-(function () {
-  var src = document.getElementById("pg-src"), out = document.getElementById("pg-out");
-  function update() {
-    var pre = document.createElement("pre");
-    pre.className = "occam";
-    pre.setAttribute("data-nocopy", "");
-    pre.textContent = src.value;
-    out.innerHTML = "";
-    out.appendChild(pre);
-    if (window.OccamListing) OccamListing.enhance(pre);
-  }
-  var t;
-  src.addEventListener("input", function () { clearTimeout(t); t = setTimeout(update, 120); });
-  src.addEventListener("keydown", function (e) {
-    if (e.key === "Tab") {
-      e.preventDefault();
-      var s = src.selectionStart;
-      src.setRangeText("  ", s, src.selectionEnd, "end");
-      update();
-    }
-  });
-  document.addEventListener("DOMContentLoaded", update);
-  if (document.readyState !== "loading") update();
-})();
-</script>

@@ -1,0 +1,6 @@
+#INCLUDE "settings.inc"
+#USE "util"
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  SEQ i = 0 FOR REPEATS
+    shout ("hello from two files", scr!)
+:

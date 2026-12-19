@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>sandbox toolchain test</title>
+<script type="module">
+import { createBuilder } from '../driver/client.js';
+
+const builder = createBuilder({ toolchain: '../toolchain/', clang: '../node_modules/@yowasp/clang/gen/bundle.js',
+	onProgress: (p) => { window.progress = p; } });
+
+window.build = async (project) => {
+	const started = performance.now();
+	const r = await builder.build(project);
+	const wasm = r.wasm ? btoa(Array.from(r.wasm, (b) => String.fromCharCode(b)).join('')) : null;
+
+	return { ...r, wasm, ms: Math.round(performance.now() - started) };
+};
+builder.ready.then(() => { window.toolchainReady = true; }, (e) => { window.toolchainFailed = e.message; });
+</script>

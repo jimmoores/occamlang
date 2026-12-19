@@ -1,0 +1,7 @@
+#INCLUDE "course.module"
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  INT x:
+  SEQ
+    x := "not a number"
+    out.string ("never*n", 0, scr!)
+:

@@ -1,0 +1,47 @@
+--
+--  pipeline.occ -- three processes joined by channels
+--
+--  numbers  -->  squares  -->  printer
+--
+--  Each process runs at the same time as the others.  A channel carries
+--  one value at a time: the sender waits until the receiver is ready.
+--
+
+#INCLUDE "course.module"
+
+--{{{  PROC numbers
+PROC numbers (VAL INT count, CHAN INT out!)
+  SEQ i = 1 FOR count
+    out ! i
+:
+--}}}
+
+--{{{  PROC squares
+PROC squares (VAL INT count, CHAN INT in?, out!)
+  SEQ i = 1 FOR count
+    INT n:
+    SEQ
+      in ? n
+      out ! n * n
+:
+--}}}
+
+--{{{  PROC printer
+PROC printer (VAL INT count, CHAN INT in?, CHAN BYTE screen!)
+  SEQ i = 1 FOR count
+    INT n:
+    SEQ
+      in ? n
+      out.int (n, 6, screen!)
+      out.string ("*n", 0, screen!)
+:
+--}}}
+
+PROC pipeline (CHAN BYTE keyboard?, screen!, error!)
+  VAL INT COUNT IS 10:
+  CHAN INT a, b:
+  PAR
+    numbers (COUNT, a!)
+    squares (COUNT, a?, b!)
+    printer (COUNT, b?, screen!)
+:

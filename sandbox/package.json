@@ -1,0 +1,14 @@
+{
+  "name": "occamlang-sandbox",
+  "private": true,
+  "type": "module",
+  "description": "The in-browser Razor toolchain of occamlang.org: driver and tests",
+  "scripts": {
+    "test": "node test/node.mjs"
+  },
+  "devDependencies": {
+    "@yowasp/clang": "22.0.0-git20695-13",
+    "monaco-editor": "^0.58.0",
+    "playwright": "^1.66.1"
+  }
+}

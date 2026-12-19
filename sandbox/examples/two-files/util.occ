@@ -1,0 +1,6 @@
+#INCLUDE "course.module"
+PROC shout (VAL []BYTE s, CHAN BYTE out!)
+  SEQ
+    out.string (s, 0, out!)
+    out.string ("!*n", 0, out!)
+:

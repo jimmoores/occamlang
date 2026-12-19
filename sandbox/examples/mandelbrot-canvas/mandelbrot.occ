@@ -1,0 +1,131 @@
+--
+--  mandelbrot.occ -- the Mandelbrot set on a canvas, computed by a farm
+--
+--  The picture is shared out between the workers: worker 0 computes rows
+--  0, 8, 16 ..., worker 1 rows 1, 9, 17 ... and so on.  For every frame the
+--  painter tells all of them where to look, then takes the rows in whatever
+--  order they arrive and copies each one to the canvas.
+--
+--             view            line
+--   painter --------> worker --------> painter --> canvas
+--                     (x 8)
+--
+
+#INCLUDE "course.module"
+#INCLUDE "dom.module"
+#INCLUDE "canvas.module"
+
+VAL INT WIDTH IS 480:
+VAL INT HEIGHT IS 320:
+VAL INT WORKERS IS 8:
+VAL INT MAX.COUNT IS 256:
+VAL INT FRAMES IS 220:
+
+-- where the journey ends
+VAL REAL64 TARGET.X IS -0.743643887:
+VAL REAL64 TARGET.Y IS 0.131825904:
+
+PROTOCOL VIEW IS REAL64; REAL64; REAL64:  -- the centre (x, y) and the size of a pixel
+PROTOCOL LINE IS INT; [WIDTH]INT:         -- a row and its pixels (#RRGGBB)
+
+--{{{  FUNCTION iterations
+--* How many steps z := z*z + c takes to leave the circle of radius 2.
+INT FUNCTION iterations (VAL REAL64 cr, ci)
+  INT count:
+  VALOF
+    INITIAL REAL64 zr IS 0.0:
+    INITIAL REAL64 zi IS 0.0:
+    SEQ
+      count := 0
+      WHILE (((zr * zr) + (zi * zi)) < 4.0) AND (count < MAX.COUNT)
+        SEQ
+          zr, zi := ((zr * zr) - (zi * zi)) + cr, ((2.0 * zr) * zi) + ci
+          count := count + 1
+    RESULT count
+:
+--}}}
+
+--{{{  FUNCTION colour
+--* The colour of a point that left after count steps: a walk round six
+-- colours, eight steps from each to the next.
+INT FUNCTION colour (VAL INT count)
+  VAL []INT STOPS IS [#0B1E4A, #1F4FA3, #F7F5EF, #E8A33D, #C8281E, #3A0D0A]:
+  INT c:
+  VALOF
+    IF
+      count >= MAX.COUNT
+        c := #16150F
+      TRUE
+        VAL INT from IS STOPS[(count / 8) \ (SIZE STOPS)]:
+        VAL INT to IS STOPS[((count / 8) + 1) \ (SIZE STOPS)]:
+        VAL INT part IS count \ 8:
+        SEQ
+          c := 0
+          SEQ shift = 0 FOR 3 STEP 8
+            VAL INT a IS (from >> shift) /\ #FF:
+            VAL INT b IS (to >> shift) /\ #FF:
+            c := c \/ ((a + (((b - a) * part) / 8)) << shift)
+    RESULT c
+:
+--}}}
+
+--{{{  PROC worker
+PROC worker (VAL INT me, CHAN VIEW view?, CHAN LINE line!)
+  WHILE TRUE
+    REAL64 centre.x, centre.y, step:
+    SEQ
+      view ? centre.x; centre.y; step
+      SEQ k = 0 FOR HEIGHT / WORKERS
+        VAL INT row IS (k * WORKERS) + me:
+        VAL REAL64 y IS centre.y + ((REAL64 ROUND (row - (HEIGHT / 2))) * step):
+        [WIDTH]INT pixels:
+        SEQ
+          SEQ i = 0 FOR WIDTH
+            VAL REAL64 x IS centre.x + ((REAL64 ROUND (i - (WIDTH / 2))) * step):
+            pixels[i] := colour (iterations (x, y))
+          line ! row; pixels
+:
+--}}}
+
+--{{{  PROC painter
+PROC painter (VAL DOM.NODE canvas, []CHAN VIEW view!, []CHAN LINE line?)
+  WHILE TRUE
+    INITIAL REAL64 centre.x IS -0.5:
+    INITIAL REAL64 centre.y IS 0.0:
+    INITIAL REAL64 step IS 3.0 / (REAL64 ROUND HEIGHT):
+    SEQ frame = 0 FOR FRAMES
+      INT time:
+      SEQ
+        --{{{  every worker is told where to look
+        PAR w = 0 FOR SIZE view
+          view[w] ! centre.x; centre.y; step
+        --}}}
+        --{{{  the rows, from whichever worker has one ready
+        SEQ n = 0 FOR HEIGHT
+          ALT w = 0 FOR SIZE line
+            INT row:
+            [1][WIDTH]INT pixels:
+            line[w] ? row; pixels[0]
+              canvas.put.raster (canvas, pixels, 0, row)
+        --}}}
+        dom.next.frame (time)
+        --{{{  a step nearer, and a little deeper
+        centre.x := centre.x + ((TARGET.X - centre.x) / 10.0)
+        centre.y := centre.y + ((TARGET.Y - centre.y) / 10.0)
+        step := step * 0.955
+        --}}}
+:
+--}}}
+
+PROC mandelbrot (CHAN BYTE keyboard?, screen!, error!)
+  DOM.NODE canvas:
+  [WORKERS]CHAN VIEW view:
+  [WORKERS]CHAN LINE line:
+  SEQ
+    out.string ("A farm of 8 workers.  Press Stop to end.*n", 0, screen!)
+    canvas.open (WIDTH, HEIGHT, canvas)
+    PAR
+      painter (canvas, view!, line?)
+      PAR w = 0 FOR WORKERS
+        worker (w, view[w]?, line[w]!)
+:

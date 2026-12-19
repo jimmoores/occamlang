@@ -1,0 +1,80 @@
+--
+--  bounce.occ -- balls on a canvas, one process for each ball
+--
+--  Every ball is a process that knows only its own place and speed.  The
+--  painter asks each ball to move once for every frame that the browser
+--  draws, and paints the places that the balls answer with.
+--
+
+#INCLUDE "course.module"
+#INCLUDE "dom.module"
+#INCLUDE "canvas.module"
+
+VAL INT WIDTH IS 480:
+VAL INT HEIGHT IS 320:
+VAL INT BALLS IS 6:
+VAL INT RADIUS IS 12:
+
+VAL INT PAPER IS #FBFAF5:
+VAL []INT COLOURS IS [#C8281E, #1F4FA3, #2D6A2D, #9A6700, #6B3FA0, #16150F]:
+
+PROTOCOL POSITION IS INT; INT:
+
+--{{{  PROC ball
+PROC ball (VAL INT start.x, start.y, speed.x, speed.y, CHAN BOOL move?, CHAN POSITION place!)
+  INITIAL INT x IS start.x:
+  INITIAL INT y IS start.y:
+  INITIAL INT dx IS speed.x:
+  INITIAL INT dy IS speed.y:
+  WHILE TRUE
+    BOOL any:
+    SEQ
+      move ? any
+      x, y := x + dx, y + dy
+      IF
+        (x < RADIUS) OR (x > (WIDTH - RADIUS))
+          dx := -dx
+        TRUE
+          SKIP
+      IF
+        (y < RADIUS) OR (y > (HEIGHT - RADIUS))
+          dy := -dy
+        TRUE
+          SKIP
+      place ! x; y
+:
+--}}}
+
+--{{{  PROC painter
+PROC painter (VAL DOM.NODE canvas, []CHAN BOOL move!, []CHAN POSITION place?)
+  WHILE TRUE
+    INT time:
+    SEQ
+      dom.next.frame (time)
+      canvas.set.fill (canvas, PAPER)
+      canvas.fill.rect (canvas, 0, 0, WIDTH, HEIGHT)
+      --{{{  every ball moves at the same time
+      PAR i = 0 FOR BALLS
+        move[i] ! TRUE
+      --}}}
+      SEQ i = 0 FOR BALLS
+        INT x, y:
+        SEQ
+          place[i] ? x; y
+          canvas.set.fill (canvas, COLOURS[i])
+          canvas.fill.circle (canvas, x, y, RADIUS)
+:
+--}}}
+
+PROC bounce (CHAN BYTE keyboard?, screen!, error!)
+  DOM.NODE canvas:
+  [BALLS]CHAN BOOL move:
+  [BALLS]CHAN POSITION place:
+  SEQ
+    out.string ("Six balls, six processes.  Press Stop to end.*n", 0, screen!)
+    canvas.open (WIDTH, HEIGHT, canvas)
+    PAR
+      painter (canvas, move!, place?)
+      PAR i = 0 FOR BALLS
+        ball (40 + (i * 70), 40 + (i * 40), 2 + i, 5 - i, move[i]?, place[i]!)
+:

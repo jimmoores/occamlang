@@ -67,6 +67,28 @@ async function emit(rel, html) {
   await writeFile(dest, html);
 }
 
+// The sandbox (playground.html): its own scripts are in sandbox/; the Razor
+// toolchain (sandbox/toolchain, built by sandbox/build-toolchain.sh), the
+// editor and the C compiler (sandbox/node_modules, after "npm install" there)
+// are copied when they are present.  Without them the page says that the
+// compiler is not available.
+async function copySandbox() {
+  const parts = [
+    ["sandbox/app", "sandbox/app"],
+    ["sandbox/driver", "sandbox/driver"],
+    ["sandbox/examples", "sandbox/examples"],
+    ["sandbox/toolchain", "sandbox/toolchain"],
+    ["sandbox/node_modules/monaco-editor/min/vs", "sandbox/vendor/monaco/vs"],
+    ["sandbox/node_modules/@yowasp/clang/gen", "sandbox/vendor/clang"],
+  ];
+  const missing = [];
+  for (const [from, to] of parts) {
+    if (await stat(from).then(() => true, () => false)) await cp(from, join(OUT, to), { recursive: true });
+    else missing.push(from);
+  }
+  if (missing.length) console.warn(`sandbox: not present, so not in the site: ${missing.join(", ")}`);
+}
+
 async function build() {
   await rm(OUT, { recursive: true, force: true });
   await mkdir(OUT, { recursive: true });
@@ -75,6 +97,7 @@ async function build() {
   for (const f of ["CNAME", "robots.txt", "favicon.svg"]) {
     await cp(join(SRC, f), join(OUT, f)).catch(() => {});
   }
+  await copySandbox();
 
   const layout = await readFile(join(SRC, "layout.html"), "utf8");
   const pages = (await walk(join(SRC, "pages"))).filter((p) => p.endsWith(".html"));

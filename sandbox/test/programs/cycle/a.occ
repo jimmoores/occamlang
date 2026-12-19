@@ -1,0 +1,4 @@
+#USE "b"
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  SKIP
+:

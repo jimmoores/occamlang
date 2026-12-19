@@ -1,0 +1,196 @@
+--
+--	form.occ -- a form in the web page: a text field, a tick box, buttons
+--	Copyright (C) 2026 The Razor developers
+--
+--	This program is free software; you can redistribute it and/or modify
+--	it under the terms of the GNU General Public License as published by
+--	the Free Software Foundation; either version 2 of the License, or
+--	(at your option) any later version.
+--
+--	This program is distributed in the hope that it will be useful,
+--	but WITHOUT ANY WARRANTY; without even the implied warranty of
+--	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+--	GNU General Public License for more details.
+--
+--	You should have received a copy of the GNU General Public License
+--	along with this program; if not, write to the Free Software
+--	Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
+--
+
+--** A form in the web page.
+--
+-- The program builds a small form in the page it runs in: a field for a
+-- name, a tick box and two buttons.  It counts the characters of the name
+-- while it is typed, and greets by that name when the first button is
+-- clicked or the Enter key is pressed in the field; the second button ends
+-- the program.  Every greeting is also written to the screen channel, which
+-- is the terminal of the page.
+--
+-- Where there is no page (the program run from the command line) it says so
+-- and ends.
+
+#INCLUDE "course.module"
+#INCLUDE "dom.module"
+
+--{{{  PROC append
+--* Put a text at the end of what a buffer holds, as far as it fits.
+PROC append ([]BYTE buffer, INT length, VAL []BYTE text)
+  SEQ i = 0 FOR SIZE text
+    IF
+      length < (SIZE buffer)
+        SEQ
+          buffer[length] := text[i]
+          length := length + 1
+      TRUE
+        SKIP
+:
+--}}}
+--{{{  PROC capitals
+--* Make the letters of a text capital letters.
+PROC capitals ([]BYTE text)
+  SEQ i = 0 FOR SIZE text
+    IF
+      (text[i] >= 'a') AND (text[i] <= 'z')
+        text[i] := BYTE ((INT text[i]) - 32)
+      TRUE
+        SKIP
+:
+--}}}
+--{{{  PROC build.form
+--* Put the form into the page.
+-- The handles of the elements that the program goes on to use are given
+-- back; those of the others are released as soon as they are in place.
+PROC build.form (RESULT DOM.NODE name, count, shout, greet, done, greeting)
+  DOM.NODE box, row, label, text:
+  SEQ
+    dom.add (DOM.STAGE, "div", "", box)
+    dom.set.attribute (box, "id", "form")
+    dom.set.style (box, "font", "14px/2 sans-serif")
+    --{{{  the name, and how long it is
+    dom.add (box, "div", "", row)
+    dom.add (row, "label", "Your name: ", label)
+    dom.add (label, "input", "", name)
+    dom.set.attribute (name, "type", "text")
+    dom.set.attribute (name, "id", "name")
+    dom.set.attribute (name, "maxlength", "40")
+    dom.release (label)
+    dom.add (row, "span", " ", text)
+    dom.release (text)
+    dom.add (row, "span", "0", count)
+    dom.set.attribute (count, "id", "count")
+    dom.add (row, "span", " characters", text)
+    dom.release (text)
+    dom.release (row)
+    --}}}
+    --{{{  the tick box
+    dom.add (box, "div", "", row)
+    dom.add (row, "label", "", label)
+    dom.add (label, "input", "", shout)
+    dom.set.attribute (shout, "type", "checkbox")
+    dom.set.attribute (shout, "id", "shout")
+    dom.add (label, "span", " in capitals", text)
+    dom.release (text)
+    dom.release (label)
+    dom.release (row)
+    --}}}
+    --{{{  the buttons
+    dom.add (box, "div", "", row)
+    dom.add (row, "button", "Greet", greet)
+    dom.set.attribute (greet, "type", "button")
+    dom.set.attribute (greet, "id", "greet")
+    dom.add (row, "span", " ", text)
+    dom.release (text)
+    dom.add (row, "button", "Done", done)
+    dom.set.attribute (done, "type", "button")
+    dom.set.attribute (done, "id", "done")
+    dom.release (row)
+    --}}}
+    dom.add (box, "p", "", greeting)
+    dom.set.attribute (greeting, "id", "greeting")
+    dom.set.style (greeting, "font-weight", "bold")
+    dom.release (box)
+:
+--}}}
+--{{{  PROC run.form
+--* Build the form and serve it until the Done button is clicked.
+PROC run.form (CHAN BYTE scr!)
+  DOM.NODE name, count, shout, greet, done, greeting:
+  DOM.QUEUE queue:
+  SEQ
+    build.form (name, count, shout, greet, done, greeting)
+    --{{{  what the program wants to hear of
+    dom.open.queue (queue)
+    dom.listen (queue, name, DOM.ET.INPUT, 0)
+    -- of all the keys in the field only Enter, which the page decides
+    dom.listen.named (queue, name, "keydown", DOM.EF.KEY.FILTER, DOM.KEY.ENTER)
+    dom.listen (queue, greet, DOM.ET.CLICK, 0)
+    dom.listen (queue, done, DOM.ET.CLICK, 0)
+    --}}}
+    dom.invoke (name, "focus")
+    INITIAL BOOL running IS TRUE:
+    WHILE running
+      DOM.EVENT event:
+      SEQ
+        dom.wait.event (queue, event)
+        IF
+          event[type] = DOM.ET.INPUT
+            --{{{  the name has changed: show how long it is now
+            INT n:
+            SEQ
+              dom.get.int (name, "value.length", n)
+              dom.set.int (count, "textContent", n)
+            --}}}
+          (event[type] = DOM.ET.NAMED) OR (event[target] = greet)
+            --{{{  greet
+            MOBILE []BYTE who:
+            [160]BYTE text:
+            INITIAL INT length IS 0:
+            BOOL loud:
+            SEQ
+              SEQ i = 0 FOR SIZE text
+                text[i] := ' '
+              dom.get.string (name, "value", who)
+              dom.get.bool (shout, "checked", loud)
+              IF
+                (SIZE who) = 0
+                  append (text, length, "Hello, whoever you are!")
+                TRUE
+                  SEQ
+                    append (text, length, "Hello, ")
+                    append (text, length, who)
+                    append (text, length, "!")
+              IF
+                loud
+                  capitals ([text FOR length])
+                TRUE
+                  SKIP
+              dom.set.text (greeting, [text FOR length])
+              out.string ([text FOR length], 0, scr!)
+              out.string ("*n", 0, scr!)
+            --}}}
+          event[target] = done
+            running := FALSE
+          TRUE
+            SKIP
+    --{{{  switch the form off
+    dom.close.queue (queue)
+    dom.set.bool (name, "disabled", TRUE)
+    dom.set.bool (shout, "disabled", TRUE)
+    dom.set.bool (greet, "disabled", TRUE)
+    dom.set.bool (done, "disabled", TRUE)
+    dom.set.text (greeting, "Goodbye.")
+    --}}}
+    out.string ("form: done*n", 0, scr!)
+:
+--}}}
+
+PROC form (CHAN BYTE kyb?, scr!, err!)
+  BOOL page:
+  SEQ
+    dom.available (page)
+    IF
+      page
+        run.form (scr!)
+      TRUE
+        out.string ("form: there is no web page here (no DOM) to show a form in*n", 0, scr!)
+:

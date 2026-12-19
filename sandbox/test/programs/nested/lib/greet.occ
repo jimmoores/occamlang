@@ -1,0 +1,9 @@
+#INCLUDE "course.module"
+#USE "text"
+PROC greet (VAL []BYTE who, CHAN BYTE out!)
+  SEQ
+    prefix (out!)
+    out.string (who, 0, out!)
+    out.string ("*n", 0, out!)
+:
+INT FUNCTION answer () IS 6 * seven ():

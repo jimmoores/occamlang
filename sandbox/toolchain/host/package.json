@@ -1,0 +1,5 @@
+{
+	"description": "Razor WebAssembly host. This file only makes node load the .js files of this directory as ES modules.",
+	"private": true,
+	"type": "module"
+}
