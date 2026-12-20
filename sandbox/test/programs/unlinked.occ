@@ -1,0 +1,9 @@
+-- A program that calls a C function which nothing provides: it compiles,
+-- and the linker says what is missing.
+#PRAGMA EXTERNAL "PROC C.no.such.function (VAL INT n) = 0"
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  SEQ
+    C.no.such.function (1)
+    scr ! '*n'
+:

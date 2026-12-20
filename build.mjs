@@ -68,10 +68,10 @@ async function emit(rel, html) {
 }
 
 // The sandbox (playground.html): its own scripts are in sandbox/; the Razor
-// toolchain (sandbox/toolchain, built by sandbox/build-toolchain.sh), the
-// editor and the C compiler (sandbox/node_modules, after "npm install" there)
-// are copied when they are present.  Without them the page says that the
-// compiler is not available.
+// toolchain (sandbox/toolchain, built by sandbox/build-toolchain.sh) and the
+// editor (sandbox/node_modules, after "npm install" there) are copied when
+// they are present.  Without them the page says that the compiler is not
+// available.
 async function copySandbox() {
   const parts = [
     ["sandbox/app", "sandbox/app"],
@@ -79,7 +79,6 @@ async function copySandbox() {
     ["sandbox/examples", "sandbox/examples"],
     ["sandbox/toolchain", "sandbox/toolchain"],
     ["sandbox/node_modules/monaco-editor/min/vs", "sandbox/vendor/monaco/vs"],
-    ["sandbox/node_modules/@yowasp/clang/gen", "sandbox/vendor/clang"],
   ];
   const missing = [];
   for (const [from, to] of parts) {

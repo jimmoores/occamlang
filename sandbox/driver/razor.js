@@ -1,7 +1,14 @@
 // The Razor compiler driver for the browser: what bin/razor does for the
 // wasm32 target, with every tool itself a WebAssembly program.
 //
-//   project files  ->  occ21  ->  tranx86 -mwasm32  ->  C compiler  ->  PROGRAM.wasm
+//   project files  ->  occ21  ->  tranx86 -mwasm32 --wasm-object  ->  linker  ->  PROGRAM.wasm
+//
+// tranx86 writes the WebAssembly of each file itself (an object file), and
+// Razor's own small linker (razor-link.js, a part of its JavaScript host)
+// puts the program together from those, the members of the occam libraries
+// that it needs, and an image of the run-time system: everything that is
+// written in C, linked once when the toolchain was built.  No C compiler has
+// a part in it.
 //
 // The same module runs in a page, in a worker and under node.  It knows
 // nothing of where its parts come from: createToolchain () is given them.
@@ -11,10 +18,8 @@ import { Dir, File, run } from './wasi.js';
 /* what bin/razor gives the tools for this target */
 const OCC21_OPTIONS = ['-t8', '-w', '-y', '-znd', '-znec', '-udo', '-zncc', '-init', '-xin', '-mobiles', '-mpt',
 	'-etc', '-zcxdiv', '-zcxrem', '-zzs', '-revalt', '-zen', '-zep', '-npc'];
-const TRANX86_OPTIONS = ['-kc', '-mwasm32', '-nec'];
-const CC_OPTIONS = ['-O2', '-fomit-frame-pointer', '-std=gnu17', '-fno-strict-aliasing'];
-const EXPORTS = ['razor_abi', 'razor_host_init', 'razor_run', 'razor_wake_delay_us', 'razor_event', 'razor_waiting'];
-const WASM_PAGE = 65536;
+const TRANX86_OPTIONS = ['-kc', '-mwasm32', '-nec', '--wasm-object'];
+const MEGABYTE = 1024 * 1024;
 
 /* the library is a directory of the project's own, under a name that no file of a project has */
 const SYSROOT = '.razor';
@@ -163,34 +168,20 @@ export function diagnostics(text) {
  *
  *   occ21, tranx86   WebAssembly.Module of each tool (WASI commands)
  *   sysroot          the bytes of the tar archive of the library: vtlib/,
- *                    vtinclude/ (what occ21 reads), include/ (the C headers
- *                    of the kernel) and lib/ (the kernel and the C parts of
- *                    the libraries)
- *   cc               the C compiler: async (args, tree) => tree, where a
- *                    tree is { name: tree | Uint8Array | string }; it runs
- *                    "clang ARGS" in the directory that TREE is, gives the
- *                    directory afterwards, and throws an error with .code
- *                    and .stderr when the compiler fails
+ *                    vtinclude/ (what occ21 reads) and lib/ (the occam
+ *                    libraries, as archives of object files)
+ *   image            the bytes of the image of the run-time system
+ *                    ("razor --image")
+ *   linker           Razor's linker (the object that razor-link.js exports)
  *
  * Gives { build }.
  */
-export function createToolchain({ occ21, tranx86, sysroot, cc }) {
+export function createToolchain({ occ21, tranx86, sysroot, image, linker }) {
 	const library = new Dir();
 
 	for (const [path, bytes] of untar(sysroot)) {
 		library.put(path, bytes);
 	}
-
-	/* the same files as the compiler's trees see them (files are shared, not copied) */
-	const tree = (dir) => {
-		const t = {};
-
-		for (const [name, node] of dir.entries) {
-			t[name] = node instanceof Dir ? tree(node) : node.data;
-		}
-		return t;
-	};
-	const ccLibrary = { include: tree(library.find('include')), lib: tree(library.find('lib')) };
 
 	//{{{  build (project, options)
 	/*
@@ -242,7 +233,7 @@ export function createToolchain({ occ21, tranx86, sysroot, cc }) {
 			say(r.stdout + r.stderr);
 			return r;
 		};
-		const libraries = [], ldflags = [], objects = [];
+		const libraries = [], objects = [];
 
 		for (const unit of deps.units) {
 			const base = unit.replace(/\.occ$/, ''), isMain = unit === deps.units[deps.units.length - 1];
@@ -259,9 +250,9 @@ export function createToolchain({ occ21, tranx86, sysroot, cc }) {
 			//}}}
 			//{{{  tranx86
 			const options86 = [...TRANX86_OPTIONS, ...(isMain ? [] : ['-c']), ...(options.debug ? ['-dX'] : []), ...(options.stopErrors ? ['-S'] : [])];
-			const translated = await tool(tranx86, 'tranx86', [...options86, '-o', `${base}.tce.c`, `${base}.tce`]);
+			const translated = await tool(tranx86, 'tranx86', [...options86, '-o', `${base}.o`, `${base}.tce`]);
 
-			if (translated.code !== 0 || work.find(`${base}.tce.c`) === null) {
+			if (translated.code !== 0 || work.find(`${base}.o`) === null) {
 				result.diagnostics.push({ severity: 'error', file: unit, line: 0,
 					message: (translated.stderr.trim().split('\n').filter((l) => /error|fatal/i.test(l)).join('; ') || `tranx86 failed (status ${translated.code})`) });
 				return result;
@@ -275,62 +266,42 @@ export function createToolchain({ occ21, tranx86, sysroot, cc }) {
 
 				if (words[0] === '.USELIB' && words[1] && !libraries.includes(words[1])) {
 					libraries.push(words[1]);
-				} else if (words[0] === '.LDFLAGS') {
-					ldflags.push(...words.slice(1));
 				}
 			}
 			//}}}
-			objects.push({ base, isMain });
+			objects.push({ name: `${base}.o`, bytes: work.find(`${base}.o`).data, isMain });
 		}
 		result.libraries = libraries;
 
-		//{{{  the C compiler
-		work.entries.delete(SYSROOT);
-
-		let dir = { ...tree(work), [SYSROOT]: ccLibrary };
-		const compile = async (args) => {
-			log(`clang ${args.join(' ')}`);
-			try {
-				dir = await cc(args, dir);
-				return true;
-			} catch (e) {
-				say(e.stderr || String(e.message || e));
-				result.diagnostics.push({ severity: 'error', file: normalise(main), line: 0,
-					message: `the C compiler failed${e.code !== undefined ? ` (status ${e.code})` : ''}: ${(e.stderr || e.message || '').trim().split('\n').slice(-3).join(' ')}` });
-				return false;
-			}
-		};
-
-		for (const { base } of objects) {
-			if (!await compile([...CC_OPTIONS, '-I.', `-I${SYSROOT}/include`, '-c', `${base}.tce.c`, '-o', `${base}.o`])) {
-				return result;
-			}
-		}
-
+		//{{{  the linker
+		/*
+		 * The main module first; of the libraries, those asked for last
+		 * first (one that was asked for later can need one that was asked
+		 * for earlier), and the one that every program may need.  A
+		 * library that is no archive here is one of C code, which is in
+		 * the image if it is anywhere.
+		 */
 		const maxMemory = options.maxMemory === undefined ? 256 : options.maxMemory;
-		const mainFirst = [...objects.filter((o) => o.isMain), ...objects.filter((o) => !o.isMain).reverse()];
-		const out = `${objects[objects.length - 1].base}.wasm`;
+		const archives = [...libraries.slice().reverse(), 'forall']
+			.map((l) => ({ name: `liboccam_${l}.a`, node: library.find(`lib/liboccam_${l}.a`) }))
+			.filter((l) => l.node !== null)
+			.map((l) => ({ name: l.name, bytes: l.node.data }));
+		const ordered = [...objects.filter((o) => o.isMain), ...objects.filter((o) => !o.isMain).reverse()];
+		let wasm;
 
-		/* the libraries in reverse: one that was asked for later can need one that was asked for earlier */
-		if (!await compile(['-fomit-frame-pointer', '-std=gnu17', ...mainFirst.map((o) => `${o.base}.o`), '-L.', `-L${SYSROOT}/lib`,
-			...libraries.slice().reverse().map((l) => `-loccam_${l}`), '-loccam_forall', `${SYSROOT}/lib/rtsmain.o`, '-lkrocif', '-lccsp', '-lm', ...ldflags,
-			...EXPORTS.map((s) => `-Wl,--export=${s}`), '-Wl,-z,stack-size=1048576', '-Wl,--fatal-warnings',
-			...(options.debug ? [] : ['-Wl,--strip-debug']),
-			...(maxMemory > 0 ? [`-Wl,--max-memory=${maxMemory * 16 * WASM_PAGE}`] : []),
-			'-o', out])) {
+		log(`razor-link ${ordered.map((o) => o.name).join(' ')}${archives.map((l) => ` -l ${l.name}`).join('')}`);
+		try {
+			wasm = linker.link(image, ordered, { libraries: archives, maxMemory: maxMemory > 0 ? maxMemory * MEGABYTE : 0 });
+		} catch (e) {
+			if (!(e instanceof linker.LinkError)) {
+				throw e;
+			}
+			say(`razor-link: ${e.message}\n`);
+			result.diagnostics.push({ severity: 'error', file: normalise(main), line: 0, message: `the program could not be linked: ${e.message}` });
 			return result;
 		}
 		//}}}
 
-		let wasm = dir;
-
-		for (const part of out.split('/')) {
-			wasm = wasm && wasm[part];
-		}
-		if (!(wasm instanceof Uint8Array)) {
-			result.diagnostics.push({ severity: 'error', file: normalise(main), line: 0, message: 'the linker wrote no program' });
-			return result;
-		}
 		result.ok = true;
 		result.wasm = wasm;
 		return result;

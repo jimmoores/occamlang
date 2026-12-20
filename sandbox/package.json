@@ -9,7 +9,6 @@
     "test:site": "node test/site.mjs"
   },
   "devDependencies": {
-    "@yowasp/clang": "22.0.0-git20695-13",
     "monaco-editor": "^0.58.0",
     "playwright": "^1.66.1"
   }

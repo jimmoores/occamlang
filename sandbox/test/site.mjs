@@ -13,12 +13,12 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 const dist = path.join(here, '..', '..', 'dist');
 const args = process.argv.slice(2);
 const shots = args[0] === '--shots' ? args.splice(0, 2)[1] : null;
-/* while this is set, the C compiler is slow to arrive (milliseconds before the server answers for it) */
+/* while this is set, the compiler is slow to arrive (milliseconds before the server answers for a part of it) */
 let compilerDelay = 0;
 const server = http.createServer(async (req, res) => {
 	const file = path.join(dist, decodeURIComponent(new URL(req.url, 'http://x').pathname));
 
-	if (compilerDelay && file.endsWith('llvm.core.wasm')) {
+	if (compilerDelay && file.endsWith('occ21.wasm')) {
 		await new Promise((resolve) => setTimeout(resolve, compilerDelay));
 	}
 
@@ -85,11 +85,12 @@ for (const name of args.length ? args : ['chromium', 'firefox', 'webkit']) {
 	});
 	await step('the first visit opens the hello example in the editor, coloured', async () => {
 		await page.waitForSelector('.sbx-tab.is-active:has-text("hello/hello.occ")');
-		await page.waitForFunction(() => document.querySelector('#sbx-editor .view-lines').textContent.includes('PROC'));
-		/* occam's keywords are coloured: some token has the colour of keywords, which is not the text's */
-		if (!await page.evaluate(() => new Set(Array.from(document.querySelectorAll('#sbx-editor .view-line span span'), (s) => getComputedStyle(s).color)).size >= 3)) {
+		await page.waitForFunction(() => (document.querySelector('#sbx-editor .view-lines')?.textContent || '').includes('PROC'));
+		/* occam's keywords are coloured: some token has the colour of keywords, which is not the text's (the colours come a moment after the text) */
+		await page.waitForFunction(() => new Set(Array.from(document.querySelectorAll('#sbx-editor .view-line span span'), (s) => getComputedStyle(s).color)).size >= 3,
+			null, { timeout: 10000 }).catch(() => {
 			throw new Error('the listing has fewer than three colours');
-		}
+		});
 	});
 	await step('Run compiles hello and its output is on the terminal', async () => {
 		await page.click('#sbx-run');
@@ -274,7 +275,7 @@ for (const name of args.length ? args : ['chromium', 'firefox', 'webkit']) {
 		await page.waitForTimeout(700);
 		await page.reload();
 		await statusIs(/^Ready/);
-		await page.waitForFunction(() => document.querySelector('#sbx-editor .view-lines').textContent.includes('broken'));
+		await page.waitForFunction(() => (document.querySelector('#sbx-editor .view-lines')?.textContent || '').includes('broken'));
 		if (await page.locator('.sbx-project').count() < 4) {
 			throw new Error('fewer than four projects');
 		}

@@ -9,5 +9,6 @@ export const CASES = [
 	{ name: 'broken', main: 'broken.occ', fails: { file: 'broken.occ', line: 5, message: /./ } },
 	{ name: 'cycle', dir: 'cycle', main: 'a.occ', fails: { message: /uses itself/ } },
 	{ name: 'missing', main: 'nothere.occ', dir: 'cycle', fails: { message: /not a file of the project/ } },
+	{ name: 'unlinked', main: 'unlinked.occ', fails: { message: /could not be linked: undefined symbol: \S*no_such_function/ } },
 	{ name: 'runaway', main: 'runaway.occ', status: 70, stderr: /out of memory/, options: { maxMemory: 64 } }
 ];

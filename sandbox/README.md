@@ -3,13 +3,21 @@
 The Razor compiler chain as WebAssembly, driven from JavaScript, so that occam
 programs are compiled in the browser with no server:
 
-    project files → occ21.wasm → tranx86.wasm (writes C) → clang (wasm) → PROGRAM.wasm
+    project files → occ21.wasm → tranx86.wasm (writes WebAssembly) → razor-link.js → PROGRAM.wasm
+
+No C compiler has a part in it: `tranx86 --wasm-object` writes the WebAssembly
+of each file as an object file, and Razor's own linker (`razor-link.js`, a
+part of its JavaScript host) makes the program of those, the members of the
+occam libraries that they need, and `razor-image.wasm`: the run-time system
+and everything else written in C, linked once when the toolchain was built.
+The whole toolchain is about 2 MB to fetch, and a program is built in a few
+hundredths of a second.  (Until Razor could do this, the last stage was a C
+compiler of 25 MB that took seconds.)
 
 | Path | What |
 |---|---|
 | `driver/wasi.js` | a small WASI host over an in-memory file system, which the tools run in |
 | `driver/razor.js` | the driver: dependency order of a multi-file project, the tool commands, diagnostics |
-| `driver/cc-yowasp.js` | the C compiler (YoWASP's Clang/LLD); the one part meant to be replaced |
 | `driver/worker.js`, `driver/client.js` | the toolchain in a worker, and what a page calls |
 | `app/` | the sandbox page (`src/pages/playground.html`): files, the Monaco editor with its occam mode, running a program in a frame of its own |
 | `examples/` | the programs of the Examples menu (`index.json` lists them) |
@@ -51,9 +59,14 @@ the index.
 ## Building the toolchain
 
 Needs the wasi-sdk and a built and installed Razor for wasm32 (its
-`docs/wasm.md`, section 2):
+`docs/wasm.md`, section 2) whose libraries were translated without the C
+compiler, which is a build with `RAZOR_WASM_DIRECT=1` in the environment:
 
+    RAZOR_WASM_DIRECT=1 make && RAZOR_WASM_DIRECT=1 make install      # in Razor's wasm32 build directory
     WASI_SDK_PATH=/path/to/wasi-sdk ./build-toolchain.sh RAZOR_SOURCE RAZOR_WASM_BUILD RAZOR_WASM_PREFIX
+
+The wasi-sdk compiles the tools and links the image; nothing of it is in the
+sandbox.
 
 ## Testing
 
@@ -68,5 +81,5 @@ terminal; what each should print is in its `RUNS` table.  GitHub runs all of
 these for every push (`../.github/workflows/deploy.yml`), and deploys `main`
 only when they pass.
 
-The site's build (`../build.mjs`) copies `app/`, `driver/`, `examples/`, `toolchain/`, the editor and the C
-compiler (from `node_modules`) into `dist/sandbox/` when they are present.
+The site's build (`../build.mjs`) copies `app/`, `driver/`, `examples/`, `toolchain/` and the editor (from
+`node_modules`) into `dist/sandbox/` when they are present.

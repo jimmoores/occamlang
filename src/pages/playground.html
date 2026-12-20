@@ -65,14 +65,14 @@
             { "id": "ed", "label": "editor", "x": 70, "y": 100, "w": 96 },
             { "id": "occ", "label": "occ21", "sub": "compiler", "x": 210, "y": 100, "w": 96 },
             { "id": "tran", "label": "tranx86", "sub": "translator", "x": 350, "y": 100, "w": 96 },
-            { "id": "cc", "label": "clang", "sub": "C to wasm", "x": 490, "y": 100, "w": 96 },
+            { "id": "ld", "label": "linker", "sub": "adds the kernel", "x": 490, "y": 100, "w": 96 },
             { "id": "run", "label": "program", "sub": "CCSP kernel", "x": 630, "y": 100, "w": 96 }
           ],
           "chans": [
             { "from": "ed", "to": "occ", "label": "occam" },
             { "from": "occ", "to": "tran", "label": "ETC" },
-            { "from": "tran", "to": "cc", "label": "C" },
-            { "from": "cc", "to": "run", "label": "wasm" },
+            { "from": "tran", "to": "ld", "label": "wasm" },
+            { "from": "ld", "to": "run", "label": "wasm" },
             { "from": "run", "to": [750, 60], "via": [[700, 60]], "label": "screen", "at": [726, 46] },
             { "from": [750, 150], "to": "run", "via": [[700, 150]], "label": "keys", "at": [728, 164] }
           ] }
@@ -89,8 +89,9 @@
         <li><strong>The page.</strong> A program's <code>screen</code> and <code>keyboard</code> channels are the terminal.
           With <code>canvas.module</code> and <code>dom.module</code> it can also draw, and make and listen to elements of
           the page: see the <em>Bouncing balls</em>, <em>Sketch</em> and <em>A form</em> examples.</li>
-        <li><strong>The compiler</strong> arrives in the background while you read or edit: the last stage is a C
-          compiler of about 25 MB, which your browser then keeps. The strip under the toolbar shows how far it is.</li>
+        <li><strong>The compiler</strong> arrives in the background while you read or edit: about 2 MB in all, which
+          your browser then keeps. The translator writes WebAssembly itself, so a program is ready a fraction of a second
+          after you press <em>Run</em>.</li>
       </ul>
       <p>The running program is isolated from this site: it cannot read your files or anything else here.</p>
     </div>

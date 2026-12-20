@@ -4,10 +4,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import * as clang from '@yowasp/clang';
-import { createToolchain } from '../driver/razor.js';
-import { yowaspCompiler } from '../driver/cc-yowasp.js';
-import { here, judge, report, toolchainDir } from './common.mjs';
+import { here, judge, loadToolchain, report } from './common.mjs';
 
 const dir = path.join(here, '..', 'examples');
 const index = JSON.parse(fs.readFileSync(path.join(dir, 'index.json'), 'utf8'));
@@ -42,14 +39,7 @@ const RUNS = {
 	'echoing': { input: 'occam Z', stdout: /^occam Z\r?\n$/ }
 };
 
-const load = (name) => fs.readFileSync(path.join(toolchainDir, name));
-const cc = yowaspCompiler(clang, { fetchProgress: () => {} });
-const toolchain = createToolchain({
-	occ21: await WebAssembly.compile(load('occ21.wasm')), tranx86: await WebAssembly.compile(load('tranx86.wasm')),
-	sysroot: new Uint8Array(load('sysroot.tar')), cc
-});
-
-await cc.prefetch();
+const toolchain = await loadToolchain();
 let failed = 0;
 
 for (const name of Object.keys(RUNS)) {

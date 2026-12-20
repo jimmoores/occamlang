@@ -4,16 +4,9 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import * as clang from '@yowasp/clang';
-import { createToolchain } from '../driver/razor.js';
-import { yowaspCompiler } from '../driver/cc-yowasp.js';
-import { toolchainDir } from './common.mjs';
+import { loadToolchain } from './common.mjs';
 
-const load = (name) => fs.readFileSync(path.join(toolchainDir, name));
-const toolchain = createToolchain({
-	occ21: await WebAssembly.compile(load('occ21.wasm')), tranx86: await WebAssembly.compile(load('tranx86.wasm')),
-	sysroot: new Uint8Array(load('sysroot.tar')), cc: yowaspCompiler(clang, { fetchProgress: () => {} })
-});
+const toolchain = await loadToolchain();
 let built = 0, failed = 0;
 
 for (const dir of process.argv.slice(2)) {

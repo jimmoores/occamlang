@@ -21,7 +21,7 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: sandbox/package-lock.json
-      # Monaco and clang for the playground; the razor toolchain is in sandbox/toolchain
+      # Monaco for the playground; the razor toolchain is in sandbox/toolchain
       - run: npm ci
         working-directory: sandbox
       - run: npm run check

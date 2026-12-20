@@ -4,8 +4,7 @@
 <script type="module">
 import { createBuilder } from '../driver/client.js';
 
-const builder = createBuilder({ toolchain: '../toolchain/', clang: '../node_modules/@yowasp/clang/gen/bundle.js',
-	onProgress: (p) => { window.progress = p; } });
+const builder = createBuilder({ toolchain: '../toolchain/', onProgress: (p) => { window.progress = p; } });
 
 window.build = async (project) => {
 	const started = performance.now();

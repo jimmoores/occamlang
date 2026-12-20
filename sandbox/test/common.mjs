@@ -8,6 +8,19 @@ import { fileURLToPath } from 'node:url';
 
 export const here = path.dirname(fileURLToPath(import.meta.url));
 export const toolchainDir = path.join(here, '..', 'toolchain');
+
+/* the toolchain as the node tests use it: the parts from disk */
+export async function loadToolchain() {
+	const { createToolchain } = await import('../driver/razor.js');
+	const { default: linker } = await import('../toolchain/host/razor-link.js');
+	const load = (name) => new Uint8Array(fs.readFileSync(path.join(toolchainDir, name)));
+
+	return createToolchain({
+		occ21: await WebAssembly.compile(load('occ21.wasm')), tranx86: await WebAssembly.compile(load('tranx86.wasm')),
+		sysroot: load('sysroot.tar'), image: load('razor-image.wasm'), linker
+	});
+}
+
 const out = fs.mkdtempSync(path.join(process.env.TMPDIR || '/tmp', 'sandbox-test-'));
 
 /* the files of a test case: a directory of test/programs, or one file of it */

@@ -19,7 +19,6 @@ const el = (tag, props = {}, ...children) => {
 const at = (name) => new URL(name, base).href;
 const URLS = {
 	toolchain: root.dataset.toolchain || at('toolchain/'),
-	clang: root.dataset.clang || at('vendor/clang/bundle.js'),
 	monaco: root.dataset.monaco || at('vendor/monaco/vs'),
 	examples: at('examples/')
 };
@@ -126,7 +125,7 @@ function waitForCompiler() {
 	return new Promise((resolve) => {
 		const bar = el('progress', { className: 'sbx-meter', max: 1 }), text = el('p', { className: 'sbx-meter-text' });
 		const form = el('form', { method: 'dialog' }, el('h2', { textContent: 'Getting the compiler ready' }),
-			el('p', { textContent: 'Your program will run as soon as the compiler has arrived. It is fetched once (about 25 MB); your browser keeps it for next time.' }),
+			el('p', { textContent: 'Your program will run as soon as the compiler has arrived. It is fetched once (about 2 MB); your browser keeps it for next time.' }),
 			bar, text,
 			el('div', { className: 'sbx-buttons' }, el('button', { type: 'submit', className: 'btn small ghost', textContent: 'Cancel' })));
 		const done = (ready) => {
@@ -444,7 +443,9 @@ async function run() {
 		return;
 	}
 
-	const seconds = ((performance.now() - started) / 1000).toFixed(1);
+	const took = performance.now() - started;
+	/* a program is usually ready in a few hundredths of a second */
+	const taken = took < 950 ? `${Math.max(1, Math.round(took / 10) * 10)} ms` : `${(took / 1000).toFixed(1)} s`;
 	const dark = getComputedStyle(document.documentElement).colorScheme.includes('dark');
 
 	showPane('program');
@@ -453,7 +454,7 @@ async function run() {
 		style: dark ? 'color: #ddd; background: #1d1e19; color-scheme: dark;' : 'color: #222; background: #fffdf8;',
 		onState(state, code) {
 			if (state === 'running') {
-				status(`Compiled in ${seconds} s. Running ${relative(main)}.`, 'ok');
+				status(`Compiled in ${taken}. Running ${relative(main)}.`, 'ok');
 			} else if (state === 'exited' || state === 'failed') {
 				status(state === 'failed' ? `${relative(main)} failed (status ${code}).` : `${relative(main)} ended${code ? ` with status ${code}` : ''}.`, state === 'failed' || code ? 'error' : '');
 				/* the frame stays, with what the program wrote, until the next run */
@@ -574,18 +575,18 @@ function download(blob, name) {
 async function start() {
 	status('Loading the editor…', 'busy');
 	//{{{  the toolchain, in the background from now on: the page is usable before it is there
+	const parts = {};
 	const toolchain = (async () => {
 		try {
 			runner = await createRunner(new URL('host/', URLS.toolchain));
-			builder = createBuilder({ toolchain: URLS.toolchain, clang: URLS.clang, onProgress({ part, done, total }) {
-				if (part === 'clang') {
-					compiler.done = done;
-					compiler.total = total;
-					showProgress();
-				}
+			builder = createBuilder({ toolchain: URLS.toolchain, onProgress({ part, done, total }) {
+				/* the parts arrive side by side: what is shown is all of them together, when the size of each is known */
+				parts[part] = { done, total };
+				compiler.done = Object.values(parts).reduce((n, p) => n + p.done, 0);
+				compiler.total = Object.values(parts).every((p) => p.total > 0) ? Object.values(parts).reduce((n, p) => n + p.total, 0) : 0;
+				showProgress();
 			} });
 			await builder.ready;
-			await builder.warm;
 			compiler.state = 'ready';
 			status(!store || store.persistent ? 'Ready. Ctrl+Enter (⌘+Enter) runs the program.' : 'Ready. This browser window will not remember your files: export them before you leave.');
 		} catch (e) {
