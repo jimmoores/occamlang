@@ -1,0 +1,19 @@
+--
+--  table.occ -- a times table, with a replicated SEQ
+--
+--  From the Learn page "Your first program".
+--
+
+#INCLUDE "course.module"
+
+PROC table (CHAN BYTE out!)
+  VAL INT n IS 7:
+  SEQ i = 1 FOR 12              -- a replicated SEQ: i = 1, 2, ... 12
+    SEQ
+      out.int (i, 2, out!)
+      out.string (" x ", 0, out!)
+      out.int (n, 0, out!)
+      out.string (" = ", 0, out!)
+      out.int (i * n, 3, out!)
+      out.string ("*n", 0, out!)
+:

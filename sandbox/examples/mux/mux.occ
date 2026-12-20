@@ -1,0 +1,54 @@
+--
+--  mux.occ -- ALT: take a value from whichever channel is ready
+--
+--  From the Learn page "ALT and timers".  Two senders work at different
+--  speeds, and mux passes on whatever arrives, as it arrives.
+--
+
+#INCLUDE "course.module"
+
+PROC mux (CHAN INT in.0?, in.1?, out!)
+  WHILE TRUE
+    INT x:
+    ALT
+      in.0 ? x
+        out ! x
+      in.1 ? x
+        out ! x
+:
+
+--{{{  PROC sender -- count up from first, one number every period microseconds
+PROC sender (VAL INT first, period, CHAN INT out!)
+  TIMER tim:
+  INT t:
+  SEQ
+    tim ? t
+    SEQ i = 0 FOR 1000000
+      SEQ
+        t := t PLUS period
+        tim ? AFTER t
+        out ! first + i
+:
+--}}}
+
+--{{{  PROC print
+PROC print (CHAN INT in?, CHAN BYTE screen!)
+  WHILE TRUE
+    INT n:
+    SEQ
+      in ? n
+      out.int (n, 6, screen!)
+      screen ! '*n'
+:
+--}}}
+
+PROC main (CHAN BYTE screen!)
+  CHAN INT a, b, c:
+  SEQ
+    out.string ("Fast numbers start at 0 and slow ones at 1000.  Press Stop to end.*n", 0, screen!)
+    PAR
+      sender (0, 300000, a!)
+      sender (1000, 1000000, b!)
+      mux (a?, b?, c!)
+      print (c?, screen!)
+:

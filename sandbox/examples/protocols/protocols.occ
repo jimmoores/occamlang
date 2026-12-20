@@ -1,0 +1,76 @@
+--
+--  protocols.occ -- channels that carry more than one kind of message
+--
+--  From the Learn page "Channels and PAR".  READING is a sequential
+--  protocol: every message is an INT, then a REAL64.  CONTROL is a
+--  variant protocol: every message starts with a tag that says which of
+--  several forms follows.
+--
+
+#INCLUDE "course.module"
+
+PROTOCOL READING IS INT; REAL64:      -- sensor id, value
+
+PROTOCOL CONTROL
+  CASE
+    set.rate; INT
+    reset
+    stop
+:
+
+--{{{  PROC sensors
+PROC sensors (CHAN READING out!, CHAN CONTROL ctl!)
+  SEQ
+    out ! 1; 20.5
+    out ! 2; 19.0
+    ctl ! set.rate; 10
+    out ! 1; 21.25
+    ctl ! reset
+    out ! 2; 18.5
+    ctl ! stop
+:
+--}}}
+
+--{{{  PROC logger
+PROC logger (CHAN READING in?, CHAN CONTROL ctl?, CHAN BYTE screen!)
+  INITIAL BOOL going IS TRUE:
+  INITIAL INT count IS 0:
+  WHILE going
+    ALT
+      INT id:
+      REAL64 value:
+      in ? id; value
+        SEQ
+          count := count + 1
+          out.string ("reading ", 0, screen!)
+          out.int (count, 0, screen!)
+          out.string (": sensor ", 0, screen!)
+          out.int (id, 0, screen!)
+          out.string (" says ", 0, screen!)
+          out.real64 (value, 3, 2, screen!)
+          out.string ("*n", 0, screen!)
+      ctl ? CASE
+        INT rate:
+        set.rate; rate
+          SEQ
+            out.string ("control: the rate is now ", 0, screen!)
+            out.int (rate, 0, screen!)
+            out.string ("*n", 0, screen!)
+        reset
+          SEQ
+            count := 0
+            out.string ("control: count reset*n", 0, screen!)
+        stop
+          SEQ
+            going := FALSE
+            out.string ("control: stop*n", 0, screen!)
+:
+--}}}
+
+PROC main (CHAN BYTE screen!)
+  CHAN READING readings:
+  CHAN CONTROL control:
+  PAR
+    sensors (readings!, control!)
+    logger (readings?, control?, screen!)
+:

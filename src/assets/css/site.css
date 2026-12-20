@@ -203,6 +203,8 @@ pre.occam .cf-tail { color: var(--fold); }
 .copy-holder .copy-btn { position: absolute; top: .5rem; right: .5rem; z-index: 1; opacity: 0; transition: opacity .15s; background: var(--card); }
 .copy-holder:hover .copy-btn, .copy-holder .copy-btn:focus { opacity: 1; }
 @media (hover: none) { .copy-holder .copy-btn { opacity: .8; } }
+.copy-holder .run-btn { position: absolute; top: .5rem; right: .5rem; z-index: 1; }
+.copy-holder.has-run .copy-btn { right: 4.9rem; }
 
 /* hand-written lecture-note style */
 :root[data-listing="hand"] pre.occam { font-family: var(--hand); font-size: 1.35rem; line-height: 1.35; background: var(--card); background-image: repeating-linear-gradient(to bottom, transparent 0, transparent calc(1.35em - 1px), color-mix(in srgb, var(--chan) 18%, transparent) calc(1.35em - 1px), color-mix(in srgb, var(--chan) 18%, transparent) 1.35em); background-position: 0 1rem; color: var(--ink); }

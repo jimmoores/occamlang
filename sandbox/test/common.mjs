@@ -3,7 +3,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 export const here = path.dirname(fileURLToPath(import.meta.url));
@@ -31,8 +31,36 @@ export function project(c) {
 	return { files, main: c.main, options: c.options || {} };
 }
 
+/*
+ * Run a program under node.  input: what it reads; open: its input does not
+ * end after that (a keyboard that nobody types on); limit: it is stopped after
+ * so many milliseconds.
+ */
+function runProgram(file, { input = '', open = false, limit = 60000 }) {
+	return new Promise((resolve) => {
+		const child = spawn(process.execPath, [path.join(toolchainDir, 'host', 'razor-node.mjs'), file], { stdio: ['pipe', 'pipe', 'pipe'] });
+		const ran = { stdout: '', stderr: '', status: null, error: null };
+		const timer = setTimeout(() => child.kill('SIGKILL'), limit);
+
+		child.stdout.setEncoding('utf8').on('data', (d) => { ran.stdout += d; });
+		child.stderr.setEncoding('utf8').on('data', (d) => { ran.stderr += d; });
+		child.stdin.on('error', () => {});
+		child.on('error', (e) => { ran.error = e; });
+		child.on('close', (status) => {
+			clearTimeout(timer);
+			ran.status = status;
+			resolve(ran);
+		});
+		if (open) {
+			child.stdin.write(input);
+		} else {
+			child.stdin.end(input);
+		}
+	});
+}
+
 /* what is wrong with the result R of building the case C: a list of texts, empty when nothing is */
-export function judge(c, r, tag = 'node') {
+export async function judge(c, r, tag = 'node') {
 	const wrong = [];
 
 	if (c.fails) {
@@ -54,7 +82,7 @@ export function judge(c, r, tag = 'node') {
 
 	fs.writeFileSync(file, r.wasm);
 
-	const ran = spawnSync(process.execPath, [path.join(toolchainDir, 'host', 'razor-node.mjs'), file], { encoding: 'utf8', timeout: c.endless || 60000, input: c.input || '' });
+	const ran = await runProgram(file, { input: c.input, open: c.open, limit: c.endless || 60000 });
 
 	if (c.stdout !== undefined && !(c.stdout instanceof RegExp ? c.stdout.test(ran.stdout) : ran.stdout === c.stdout)) {
 		wrong.push('stdout ' + JSON.stringify(ran.stdout));

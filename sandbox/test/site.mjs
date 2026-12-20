@@ -47,6 +47,9 @@ for (const name of args.length ? args : ['chromium', 'firefox', 'webkit']) {
 		} catch (e) {
 			failed++;
 			console.log(`FAIL  ${name}  ${what}: ${e.message.split('\n')[0]}`);
+			if (shots) {
+				await page.screenshot({ path: path.join(shots, `${name}-FAILED-${what.replace(/[^a-z0-9]+/gi, '-').slice(0, 40)}.png`) }).catch(() => {});
+			}
 		}
 	};
 	const statusIs = (re, timeout = 120000) => page.waitForFunction((source) => new RegExp(source).test(document.getElementById('sbx-status').textContent), re.source, { timeout });
@@ -204,6 +207,57 @@ for (const name of args.length ? args : ['chromium', 'firefox', 'webkit']) {
 		await page.waitForTimeout(1500);
 		await shot('mandelbrot-canvas');
 		await page.click('#sbx-stop');
+	});
+	await step('the examples are listed in groups', async () => {
+		await page.click('#sbx-examples');
+
+		const seen = await page.evaluate(() => ({
+			groups: Array.from(document.querySelectorAll('#sbx-dialog h3'), (h) => h.textContent),
+			examples: document.querySelectorAll('#sbx-dialog .sbx-example').length
+		}));
+
+		await page.click('#sbx-dialog button[type=submit]');
+		if (seen.groups.length < 4 || seen.examples < 25) {
+			throw new Error(`there are ${seen.examples} examples in the groups ${JSON.stringify(seen.groups)}`);
+		}
+	});
+	await step('a run link of a Learn page opens its program in the playground and runs it', async () => {
+		await page.goto(new URL('learn/alt.html', url).href);
+
+		const links = await page.locator('a.run-btn').count();
+
+		if (links !== 6) {
+			throw new Error(`the page has ${links} run links, not 6`);
+		}
+		await shot('learn');
+		await page.click('a.run-btn[href*="example=ticker&"]');
+		await page.waitForURL(/playground\.html/);
+		await page.waitForSelector('.sbx-tab.is-active:has-text("ticker/ticker.occ")');
+		await terminalShows('tick 2', 240000);
+		if (new URL(page.url()).hash !== '') {
+			throw new Error(`the address still asks for the example: ${page.url()}`);
+		}
+		await page.click('#sbx-stop');
+	});
+	await step('a link followed while the page is open, and a key for the program it runs', async () => {
+		await page.evaluate(() => { location.hash = '#example=timeout&run'; });
+		await page.waitForSelector('.sbx-tab.is-active:has-text("timeout/timeout.occ")');
+		await terminalShows('within three seconds...');
+		await program().locator('body').click();
+		await page.keyboard.press('k');
+		await terminalShows('got a key');
+		await terminalShows('timed out');
+		await page.click('#sbx-stop');
+	});
+	await step('a deadlock is reported on the terminal', async () => {
+		await page.evaluate(() => { location.hash = '#example=deadlock&run'; });
+		await terminalShows('deadlocked');
+		await statusIs(/deadlock\.occ (ended with status 2|failed)/);
+		await shot('deadlock');
+	});
+	await step('a link to an example that does not exist says so', async () => {
+		await page.evaluate(() => { location.hash = '#example=nonesuch'; });
+		await statusIs(/There is no example called "nonesuch"/, 10000);
 	});
 	await step('a mistake is marked in the editor and listed', async () => {
 		await example('Hello world');

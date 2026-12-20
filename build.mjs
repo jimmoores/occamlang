@@ -104,6 +104,10 @@ async function build() {
   const urls = [];
 
   const archive = await loadPapers(join(SRC, "assets", "data"));
+  // the examples of the playground, which a listing can name to get a "run" link: <pre class="occam" data-run="NAME">
+  const examples = new Set(
+    JSON.parse(await readFile("sandbox/examples/index.json", "utf8").catch(() => "[]")).map((x) => x.name)
+  );
 
   for (const file of pages) {
     const rel = relative(join(SRC, "pages"), file).split("\\").join("/");
@@ -112,6 +116,9 @@ async function build() {
       body = body
         .replace("{{paper-list}}", () => paperListHtml(archive.papers, "{{root}}"))
         .replaceAll("{{paper-total}}", String(archive.papers.length));
+    }
+    for (const m of body.matchAll(/<pre\b[^>]*\bdata-run="([^"]*)"/g)) {
+      if (!examples.has(m[1])) throw new Error(`${file}: data-run="${m[1]}" names no example of sandbox/examples/index.json`);
     }
     await emit(rel, render(layout, { rel, meta, body }));
     urls.push(rel === "index.html" ? "" : rel);

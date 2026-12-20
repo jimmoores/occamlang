@@ -1,0 +1,28 @@
+--
+--  squares.occ -- two processes and one channel
+--
+--  From the Learn page "Channels and PAR".
+--
+
+#INCLUDE "course.module"
+
+PROC producer (CHAN INT out!)
+  SEQ i = 1 FOR 10
+    out ! i * i
+:
+
+PROC consumer (CHAN INT in?, CHAN BYTE screen!)
+  SEQ i = 1 FOR 10
+    INT n:
+    SEQ
+      in ? n
+      out.int (n, 5, screen!)
+      screen ! '*n'
+:
+
+PROC main (CHAN BYTE screen!)
+  CHAN INT c:
+  PAR
+    producer (c!)
+    consumer (c?, screen!)
+:

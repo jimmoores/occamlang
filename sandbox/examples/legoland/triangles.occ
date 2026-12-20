@@ -1,0 +1,108 @@
+--
+--  triangles.occ -- a program built only by plugging small processes together
+--
+--  From the Learn page "Legoland".  numbers makes 0, 1, 2, ... and
+--  integrate adds them up as they pass: 0, 1, 3, 6, 10, ...
+--  Press Stop to end.
+--
+
+#INCLUDE "course.module"
+
+--{{{  the Legoland bricks
+--{{{  id -- copy input to output
+PROC id (CHAN INT in?, out!)
+  WHILE TRUE
+    INT x:
+    SEQ
+      in ? x
+      out ! x
+:
+--}}}
+--{{{  succ -- add one
+PROC succ (CHAN INT in?, out!)
+  WHILE TRUE
+    INT x:
+    SEQ
+      in ? x
+      out ! x PLUS 1
+:
+--}}}
+--{{{  plus -- add two streams
+PROC plus (CHAN INT in.0?, in.1?, out!)
+  WHILE TRUE
+    INT x.0, x.1:
+    SEQ
+      PAR
+        in.0 ? x.0
+        in.1 ? x.1
+      out ! x.0 PLUS x.1
+:
+--}}}
+--{{{  delta -- copy input to both outputs
+PROC delta (CHAN INT in?, out.0!, out.1!)
+  WHILE TRUE
+    INT x:
+    SEQ
+      in ? x
+      PAR
+        out.0 ! x
+        out.1 ! x
+:
+--}}}
+--{{{  prefix -- output n, then behave like id
+PROC prefix (VAL INT n, CHAN INT in?, out!)
+  SEQ
+    out ! n
+    id (in?, out!)
+:
+--}}}
+--{{{  tail -- drop the first value, then behave like id
+PROC tail (CHAN INT in?, out!)
+  INT any:
+  SEQ
+    in ? any
+    id (in?, out!)
+:
+--}}}
+--}}}
+
+--{{{  networks of bricks
+PROC numbers (CHAN INT out!)
+  CHAN INT a, b, c:
+  PAR
+    prefix (0, c?, a!)
+    delta (a?, out!, b!)
+    succ (b?, c!)
+:
+
+PROC integrate (CHAN INT in?, out!)
+  CHAN INT a, b, c:
+  PAR
+    plus (in?, c?, a!)
+    delta (a?, out!, b!)
+    prefix (0, b?, c!)
+:
+--}}}
+
+--{{{  PROC print -- five numbers a second, so that they can be read
+PROC print (CHAN INT in?, CHAN BYTE out!)
+  TIMER tim:
+  INT t:
+  WHILE TRUE
+    INT n:
+    SEQ
+      in ? n
+      out.int (n, 10, out!)
+      out ! '*n'
+      tim ? t
+      tim ? AFTER t PLUS 200000
+:
+--}}}
+
+PROC main (CHAN BYTE screen!)
+  CHAN INT a, b:
+  PAR
+    numbers (a!)
+    integrate (a?, b!)
+    print (b?, screen!)
+:

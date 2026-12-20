@@ -53,7 +53,7 @@ PAR
       </div>
       <figure class="listing">
         <figcaption><span>squares.occ</span><span>occam-π</span></figcaption>
-<pre class="occam">
+<pre class="occam" data-run="squares">
 #INCLUDE "course.module"
 
 PROC producer (CHAN INT out!)
@@ -90,7 +90,7 @@ PROC main (CHAN BYTE screen!)
     <div class="fold-body prose">
       <p>Synchronous communication means processes can wait for each other forever. The classic
         case is two processes that each insist on sending first:</p>
-<pre class="occam">
+<pre class="occam" data-run="deadlock">
 CHAN INT a, b:
 PAR
   INT x:
@@ -125,7 +125,7 @@ PAR
     <div class="fold-body prose">
       <p>A channel can carry structured messages. A <em>sequential protocol</em> sends several values
         as one communication. A <em>variant protocol</em> sends tagged alternatives:</p>
-<pre class="occam">
+<pre class="occam" data-run="protocols">
 PROTOCOL READING IS INT; REAL64:      -- sensor id, value
 
 PROTOCOL CONTROL

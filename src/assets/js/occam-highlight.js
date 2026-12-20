@@ -15,6 +15,9 @@
 (function () {
   "use strict";
 
+  // where this script is: the site's root is two folders up from it
+  var SCRIPT = document.currentScript ? document.currentScript.src : location.href;
+
   var KEYWORDS = (
     "AFTER ALT AND ANY AT BITAND BITNOT BITOR BOOL BYTE CASE CHAN DATA ELSE FALSE FOR FROM " +
     "FUNCTION IF INLINE INT INT16 INT32 INT64 IS MINUS MOSTNEG MOSTPOS NOT OF OR PACKED PAR " +
@@ -128,7 +131,25 @@
       if (h && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); toggle(h); }
     });
 
-    if (navigator.clipboard && !pre.hasAttribute("data-nocopy")) {
+    var runs = pre.getAttribute("data-run");
+    var canCopy = navigator.clipboard && !pre.hasAttribute("data-nocopy");
+    if (runs || canCopy) {
+      var holder = document.createElement("div");
+      holder.className = "copy-holder";
+      pre.parentNode.insertBefore(holder, pre);
+      holder.appendChild(pre);
+    }
+    if (runs) {
+      // data-run names an example of the playground: the complete program that this listing is, or is part of
+      var r = document.createElement("a");
+      r.className = "btn small run-btn";
+      r.href = new URL("../../playground.html#example=" + encodeURIComponent(runs) + "&run", SCRIPT).href;
+      r.textContent = "\u25B6 run";
+      r.title = "Open the complete program in the playground and run it";
+      holder.classList.add("has-run");
+      holder.insertBefore(r, pre);
+    }
+    if (canCopy) {
       var b = document.createElement("button");
       b.className = "btn small ghost copy-btn";
       b.type = "button";
@@ -139,11 +160,7 @@
           setTimeout(function () { b.textContent = "copy"; }, 1400);
         });
       });
-      var holder = document.createElement("div");
-      holder.className = "copy-holder";
-      pre.parentNode.insertBefore(holder, pre);
-      holder.appendChild(b);
-      holder.appendChild(pre);
+      holder.insertBefore(b, pre);
     }
   }
 

@@ -487,19 +487,53 @@ async function loadExample(example, { replace = false } = {}) {
 	show(`${example.name}/${example.main}`);
 }
 
+/*
+ * A link from another page asks for an example: playground.html#example=NAME
+ * opens it, and with &run runs it too.  The request is then taken out of the
+ * address, so that reloading the page does not repeat it.
+ */
+async function followLink() {
+	const asked = new URLSearchParams(location.hash.slice(1)), name = asked.get('example');
+
+	if (name === null) {
+		return false;
+	}
+	history.replaceState(null, '', location.pathname + location.search);
+
+	const example = examples.find((x) => x.name === name);
+
+	if (!example) {
+		status(`There is no example called "${name}".`, 'error');
+		return false;
+	}
+	try {
+		await loadExample(example);
+	} catch (e) {
+		status(`Could not load the example: ${e.message}`, 'error');
+		return false;
+	}
+	if (asked.has('run')) {
+		run();
+	}
+	return true;
+}
+
 function chooseExample() {
-	const items = examples.map((x) => {
+	const item = (x) => {
 		const loaded = inProject(x.name).length > 0;
 
 		return el('li', {}, el('button', { type: 'button', className: 'sbx-example', onclick: () => { dialog.close(); loadExample(x).catch((e) => status(`Could not load the example: ${e.message}`, 'error')); } },
 			el('strong', { textContent: x.title }), el('span', { textContent: x.about })),
 		...(loaded ? [el('button', { type: 'button', className: 'btn small ghost', textContent: 'Reset', title: 'Put the example back as it was, losing your changes to it',
 			onclick: () => { dialog.close(); loadExample(x, { replace: true }).catch((e) => status(`Could not load the example: ${e.message}`, 'error')); } })] : []));
-	});
+	};
+	const groups = [...new Set(examples.map((x) => x.group || ''))];
+	const lists = groups.flatMap((group) => [...(group ? [el('h3', { textContent: group })] : []),
+		el('ul', { className: 'sbx-examples plain' }, ...examples.filter((x) => (x.group || '') === group).map(item))]);
 
 	dialog.replaceChildren(el('form', { method: 'dialog' }, el('h2', { textContent: 'Examples' }),
 		el('p', { className: 'muted', textContent: 'Each example opens as a project of its own, beside your files.' }),
-		el('ul', { className: 'sbx-examples plain' }, ...items),
+		el('div', { className: 'sbx-example-groups' }, ...lists),
 		el('div', { className: 'sbx-buttons' }, el('button', { type: 'submit', className: 'btn small ghost', textContent: 'Close' }))));
 	dialog.onclose = null;
 	dialog.showModal();
@@ -627,11 +661,14 @@ async function start() {
 	//}}}
 
 	examples = await fetch(new URL('index.json', URLS.examples)).then((r) => (r.ok ? r.json() : [])).catch(() => []);
-	if (Object.keys(ws.files).length === 0 && examples.length > 0) {
+	if (await followLink()) {
+		/* the example that the link asked for is on show */
+	} else if (Object.keys(ws.files).length === 0 && examples.length > 0) {
 		await loadExample(examples[0]).catch(() => {});
 	} else if (ws.active) {
 		show(ws.active);
 	}
+	window.addEventListener('hashchange', () => followLink().then(render));
 	render();
 
 	await toolchain;

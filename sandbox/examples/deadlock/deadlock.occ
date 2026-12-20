@@ -1,0 +1,26 @@
+--
+--  deadlock.occ -- two processes that each insist on sending first
+--
+--  From the Learn page "Channels and PAR".  Neither output can complete,
+--  so the run-time system finds every process blocked and says so.
+--
+--  To fix it, swap the two lines of one side, so that it receives first.
+--
+
+#INCLUDE "course.module"
+
+PROC main (CHAN BYTE screen!)
+  CHAN INT a, b:
+  SEQ
+    out.string ("Two processes, each about to send first...*n", 0, screen!)
+    PAR
+      INT x:
+      SEQ
+        a ! 1          -- waits for someone to read a ...
+        b ? x
+      INT y:
+      SEQ
+        b ! 2          -- ... while this waits for someone to read b
+        a ? y
+    out.string ("This line is never reached.*n", 0, screen!)
+:

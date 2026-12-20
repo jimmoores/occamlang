@@ -1,0 +1,73 @@
+--
+--  buffer.occ -- guards: only listen to a channel when it makes sense to
+--
+--  From the Learn page "ALT and timers".  The buffer takes values while
+--  it has room, and answers requests while it has something to give.
+--  The producer here is fast and the consumer slow, so the buffer fills
+--  up and the producer is then held back to the consumer's pace.
+--
+
+#INCLUDE "course.module"
+
+PROC buffer (VAL INT max, CHAN INT in?, request?, out!)
+  --{{{  state: a circular queue
+  [64]INT q:
+  INT head, count:
+  --}}}
+  SEQ
+    head, count := 0, 0
+    WHILE TRUE
+      ALT
+        (count < max) & in ? q[(head + count) \ max]
+          count := count + 1
+        INT any:
+        (count > 0) & request ? any
+          SEQ
+            out ! q[head]
+            head, count := (head + 1) \ max, count - 1
+:
+
+--{{{  PROC producer -- says when each value has been taken
+PROC producer (CHAN INT out!, SHARED CHAN BYTE screen!)
+  INITIAL INT i IS 0:
+  WHILE TRUE
+    SEQ
+      i := i + 1
+      out ! i
+      CLAIM screen!
+        SEQ
+          out.string ("put ", 0, screen!)
+          out.int (i, 0, screen!)
+          out.string ("*n", 0, screen!)
+:
+--}}}
+
+--{{{  PROC consumer -- asks for a value twice a second
+PROC consumer (CHAN INT request!, in?, SHARED CHAN BYTE screen!)
+  TIMER tim:
+  INT t:
+  WHILE TRUE
+    INT n:
+    SEQ
+      tim ? t
+      tim ? AFTER t PLUS 500000
+      request ! 0
+      in ? n
+      CLAIM screen!
+        SEQ
+          out.string ("        got ", 0, screen!)
+          out.int (n, 0, screen!)
+          out.string ("*n", 0, screen!)
+:
+--}}}
+
+PROC main (SHARED CHAN BYTE screen!)
+  CHAN INT a, request, b:
+  SEQ
+    CLAIM screen!
+      out.string ("The producer is fast, the consumer slow, and the buffer holds 4.  Press Stop to end.*n", 0, screen!)
+    PAR
+      producer (a!, screen!)
+      buffer (4, a?, request?, b!)
+      consumer (request!, b?, screen!)
+:

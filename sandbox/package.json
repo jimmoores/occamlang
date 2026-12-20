@@ -4,7 +4,9 @@
   "type": "module",
   "description": "The in-browser Razor toolchain of occamlang.org: driver and tests",
   "scripts": {
-    "test": "node test/node.mjs"
+    "test": "node test/node.mjs && node test/examples.mjs",
+    "test:browser": "node test/browser.mjs",
+    "test:site": "node test/site.mjs"
   },
   "devDependencies": {
     "@yowasp/clang": "22.0.0-git20695-13",

@@ -1,0 +1,71 @@
+--
+--  reset.occ -- PRI ALT: when two channels are ready, the first listed wins
+--
+--  From the Learn page "ALT and timers".  integrate.reset keeps a running
+--  total of what arrives, and starts again from zero when told to.  Press
+--  any key to reset it.
+--
+
+#INCLUDE "course.module"
+
+PROC integrate.reset (CHAN INT in?, reset?, out!)
+  INT total:
+  SEQ
+    total := 0
+    WHILE TRUE
+      PRI ALT
+        INT any:
+        reset ? any
+          total := 0
+        INT x:
+        in ? x
+          SEQ
+            total := total PLUS x
+            out ! total
+:
+
+--{{{  PROC ones -- a one, five times a second
+PROC ones (CHAN INT out!)
+  TIMER tim:
+  INT t:
+  SEQ
+    tim ? t
+    WHILE TRUE
+      SEQ
+        t := t PLUS 200000
+        tim ? AFTER t
+        out ! 1
+:
+--}}}
+
+--{{{  PROC keys -- a reset for every key pressed
+PROC keys (CHAN BYTE keyboard?, CHAN INT reset!)
+  WHILE TRUE
+    BYTE ch:
+    SEQ
+      keyboard ? ch
+      reset ! 0
+:
+--}}}
+
+--{{{  PROC print
+PROC print (CHAN INT in?, CHAN BYTE screen!)
+  WHILE TRUE
+    INT n:
+    SEQ
+      in ? n
+      out.int (n, 6, screen!)
+      screen ! '*n'
+:
+--}}}
+
+PROC main (CHAN BYTE keyboard?, screen!, error!)
+  CHAN INT a, r, b:
+  SEQ
+    out.string ("Counting.  Click here and press a key to reset; press Stop to end.*n", 0, screen!)
+    PAR
+      ones (a!)
+      keys (keyboard?, r!)
+      integrate.reset (a?, r?, b!)
+      print (b?, screen!)
+:

@@ -46,7 +46,7 @@ for (const name of engines) {
 
 			r.wasm = r.wasm ? new Uint8Array(Buffer.from(r.wasm, 'base64')) : null;
 
-			const wrong = judge(c, r, name);
+			const wrong = await judge(c, r, name);
 
 			failed += wrong.length ? 1 : 0;
 			report(c, r, r.ms, wrong, name + ' ');

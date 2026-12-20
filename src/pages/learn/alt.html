@@ -26,7 +26,7 @@
           ] }
         </script>
       </div>
-<pre class="occam">
+<pre class="occam" data-run="mux">
 PROC mux (CHAN INT in.0?, in.1?, out!)
   WHILE TRUE
     INT x:
@@ -49,7 +49,7 @@ PROC mux (CHAN INT in.0?, in.1?, out!)
       <p>A guard can have a condition attached with <code>&amp;</code>. The alternative is only
         considered while the condition is true. A bounded buffer only accepts input while there is
         room and only offers output while it has something to give:</p>
-<pre class="occam">
+<pre class="occam" data-run="buffer">
 PROC buffer (VAL INT max, CHAN INT in?, request?, out!)
   {{{! state: a circular queue
   [64]INT q:
@@ -78,7 +78,7 @@ PROC buffer (VAL INT max, CHAN INT in?, request?, out!)
     <div class="fold-body prose">
       <p><code>PRI ALT</code> gives earlier guards priority when several are ready. Here it is used
         to make a <em>reset</em> signal always take effect before more data:</p>
-<pre class="occam">
+<pre class="occam" data-run="reset">
 PROC integrate.reset (CHAN INT in?, reset?, out!)
   INT total:
   SEQ
@@ -106,7 +106,7 @@ PROC integrate.reset (CHAN INT in?, reset?, out!)
     <div class="fold-body prose">
       <p>An <code>ALT</code> can be replicated over an array of channels. This is how a server
         listens to any number of clients:</p>
-<pre class="occam">
+<pre class="occam" data-run="collect">
 PROC collect ([]CHAN INT in?, CHAN INT out!)
   WHILE TRUE
     ALT i = 0 FOR SIZE in
@@ -125,7 +125,7 @@ PROC collect ([]CHAN INT in?, CHAN INT out!)
         units depend on the platform (microseconds in KRoC and Razor). <code>tim ? AFTER t</code>
         waits until the clock passes <code>t</code>. Use <code>PLUS</code> for time arithmetic,
         because the clock wraps around. A process that ticks at a steady rate:</p>
-<pre class="occam">
+<pre class="occam" data-run="ticker">
 PROC ticker (VAL INT period, CHAN INT out!)
   TIMER tim:
   INT t, n:
@@ -141,7 +141,7 @@ PROC ticker (VAL INT period, CHAN INT out!)
 :
 </pre>
       <p>As an <code>ALT</code> guard, <code>AFTER</code> gives a <strong>timeout</strong>:</p>
-<pre class="occam">
+<pre class="occam" data-run="timeout">
 TIMER tim:
 INT now, x:
 SEQ

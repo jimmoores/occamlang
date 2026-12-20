@@ -1,0 +1,37 @@
+--
+--  ticker.occ -- a timer: do something at regular intervals
+--
+--  From the Learn page "ALT and timers".  The ticker adds the period to
+--  the time it last woke at, not to the time now, so it does not drift.
+--
+
+#INCLUDE "course.module"
+
+PROC ticker (VAL INT period, CHAN INT out!)
+  TIMER tim:
+  INT t, n:
+  SEQ
+    n := 0
+    tim ? t
+    WHILE TRUE
+      SEQ
+        t := t PLUS period
+        tim ? AFTER t          -- sleep until the next tick
+        out ! n
+        n := n + 1
+:
+
+PROC main (CHAN BYTE screen!)
+  CHAN INT ticks:
+  SEQ
+    out.string ("A tick every half second.  Press Stop to end.*n", 0, screen!)
+    PAR
+      ticker (500000, ticks!)
+      WHILE TRUE
+        INT n:
+        SEQ
+          ticks ? n
+          out.string ("tick ", 0, screen!)
+          out.int (n, 0, screen!)
+          out.string ("*n", 0, screen!)
+:

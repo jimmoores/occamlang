@@ -71,7 +71,9 @@
 .sbx-input { font-family: var(--mono); font-size: .95rem; padding: .5rem .6rem; border: 1px solid var(--rule-strong); border-radius: var(--radius); background: var(--code-bg); color: var(--code-ink); }
 .sbx-problem { color: var(--accent); font-size: .85rem; min-height: 1.4em; margin: .4rem 0 0; }
 .sbx-buttons { display: flex; justify-content: flex-end; gap: .5rem; margin-top: 1rem; }
-.sbx-examples { max-height: 55vh; overflow: auto; }
+.sbx-example-groups { max-height: 60vh; overflow: auto; }
+.sbx-example-groups h3 { font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 1.1rem 0 .2rem; }
+.sbx-example-groups h3:first-child { margin-top: 0; }
 .sbx-examples li { display: flex; align-items: center; gap: .75rem; border-bottom: 1px dotted var(--rule); }
 .sbx-example { flex: 1; display: grid; gap: .1rem; text-align: left; font: inherit; background: none; border: 0; color: inherit; cursor: pointer; padding: .6rem .25rem; }
 .sbx-example:hover strong { color: var(--accent); }

@@ -1,0 +1,18 @@
+--
+--  gcd.occ -- Euclid's algorithm, with WHILE and multiple assignment
+--
+--  From the Learn page "Your first program".
+--
+
+#INCLUDE "course.module"
+
+PROC gcd (CHAN BYTE out!)
+  INT a, b:
+  SEQ
+    a, b := 1071, 462       -- multiple assignment
+    out.string ("gcd (1071, 462) = ", 0, out!)
+    WHILE b <> 0
+      a, b := b, a \ b      -- \ is remainder
+    out.int (a, 0, out!)    -- gcd = 21
+    out.string ("*n", 0, out!)
+:

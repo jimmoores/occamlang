@@ -22,7 +22,7 @@ let failed = 0;
 for (const c of CASES.filter((c) => !process.argv[2] || c.name.includes(process.argv[2]))) {
 	const started = Date.now();
 	const r = await toolchain.build(project(c));
-	const wrong = judge(c, r);
+	const wrong = await judge(c, r);
 
 	failed += wrong.length ? 1 : 0;
 	report(c, r, Date.now() - started, wrong);

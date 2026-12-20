@@ -1,0 +1,24 @@
+--
+--  timeout.occ -- a timer as a guard: wait for input, but not for ever
+--
+--  From the Learn page "ALT and timers".  Press a key within three
+--  seconds, or let the time run out.
+--
+
+#INCLUDE "course.module"
+
+PROC main (CHAN BYTE keyboard?, screen!, error!)
+  WHILE TRUE
+    TIMER tim:
+    INT now:
+    BYTE ch:
+    SEQ
+      out.string ("Click here and press a key within three seconds... ", 0, screen!)
+      screen ! FLUSH
+      tim ? now
+      ALT
+        keyboard ? ch
+          out.string ("got a key*n", 0, screen!)
+        tim ? AFTER now PLUS 3000000        -- three seconds
+          out.string ("timed out*n", 0, screen!)
+:

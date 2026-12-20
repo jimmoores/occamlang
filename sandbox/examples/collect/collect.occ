@@ -1,0 +1,57 @@
+--
+--  collect.occ -- a replicated ALT: one guard for each channel of an array
+--
+--  From the Learn page "ALT and timers".  Five workers each send their
+--  own number at their own pace; collect takes them as they come.
+--
+
+#INCLUDE "course.module"
+
+PROC collect ([]CHAN INT in?, CHAN INT out!)
+  WHILE TRUE
+    ALT i = 0 FOR SIZE in
+      INT x:
+      in[i] ? x
+        out ! x
+:
+
+--{{{  PROC worker -- send id, every period microseconds
+PROC worker (VAL INT id, period, CHAN INT out!)
+  TIMER tim:
+  INT t:
+  SEQ
+    tim ? t
+    WHILE TRUE
+      SEQ
+        t := t PLUS period
+        tim ? AFTER t
+        out ! id
+:
+--}}}
+
+--{{{  PROC print -- twenty to a line
+PROC print (CHAN INT in?, CHAN BYTE screen!)
+  WHILE TRUE
+    SEQ
+      SEQ i = 0 FOR 20
+        INT n:
+        SEQ
+          in ? n
+          out.int (n, 3, screen!)
+          screen ! FLUSH
+      screen ! '*n'
+:
+--}}}
+
+PROC main (CHAN BYTE screen!)
+  VAL INT WORKERS IS 5:
+  [WORKERS]CHAN INT c:
+  CHAN INT all:
+  SEQ
+    out.string ("Worker 0 is the fastest and worker 4 the slowest.  Press Stop to end.*n", 0, screen!)
+    PAR
+      PAR i = 0 FOR WORKERS
+        worker (i, 150000 * (i + 1), c[i]!)
+      collect (c?, all!)
+      print (all?, screen!)
+:

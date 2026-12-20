@@ -1,32 +1,62 @@
-name: Deploy to GitHub Pages
+name: Test and deploy
+# Every branch and pull request is built and tested; main is then deployed to
+# GitHub Pages, and only if the tests passed.
 on:
   push:
-    branches: [main]
+  pull_request:
   workflow_dispatch:
 permissions:
   contents: read
-  pages: write
-  id-token: write
 concurrency:
-  group: pages
+  group: site-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  deploy:
+  test:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
+          cache: npm
+          cache-dependency-path: sandbox/package-lock.json
       # Monaco and clang for the playground; the razor toolchain is in sandbox/toolchain
-      - run: npm ci --ignore-scripts
+      - run: npm ci
         working-directory: sandbox
       - run: npm run check
-      - uses: actions/upload-pages-artifact@v3
+      - name: Install the browsers
+        run: npx playwright install --with-deps chromium firefox webkit
+        working-directory: sandbox
+      - name: The toolchain and the examples, under node
+        run: npm test
+        working-directory: sandbox
+      - name: The toolchain in a page, in three browser engines
+        run: node test/browser.mjs
+        working-directory: sandbox
+      - name: The playground page of the built site, in three browser engines
+        run: node test/site.mjs --shots "$RUNNER_TEMP/shots"
+        working-directory: sandbox
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: ${{ runner.temp }}/shots
+          if-no-files-found: ignore
+      - if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
         with:
           path: dist
+  deploy:
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v4

@@ -13,7 +13,7 @@
     <div class="fold-body prose">
       <figure class="listing">
         <figcaption><span>hello.occ</span><span>occbuild --program hello.occ</span></figcaption>
-<pre class="occam">
+<pre class="occam" data-run="hello">
 #INCLUDE "course.module"
 
 PROC hello (CHAN BYTE out!)
@@ -69,7 +69,7 @@ SEQ
       <p>A program that prints a times table:</p>
       <figure class="listing">
         <figcaption><span>table.occ</span><span>occam-π</span></figcaption>
-<pre class="occam">
+<pre class="occam" data-run="times-table">
 #INCLUDE "course.module"
 
 PROC table (CHAN BYTE out!)
@@ -104,7 +104,7 @@ IF
         deliberate: occam never silently ignores a case you did not handle. Finish with
         <code>TRUE</code> / <code>SKIP</code> if doing nothing is really what you want.</div>
       <p><code>WHILE</code> is the only loop:</p>
-<pre class="occam">
+<pre class="occam" data-run="gcd">
 INT a, b:
 SEQ
   a, b := 1071, 462       -- multiple assignment
