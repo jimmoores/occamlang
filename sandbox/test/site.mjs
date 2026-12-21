@@ -15,11 +15,23 @@ const args = process.argv.slice(2);
 const shots = args[0] === '--shots' ? args.splice(0, 2)[1] : null;
 /* while this is set, the compiler is slow to arrive (milliseconds before the server answers for a part of it) */
 let compilerDelay = 0;
+/* while this is set, the files of the examples are slow to arrive too */
+let exampleDelay = 0;
+/* ... and while this is, they are not there at all */
+let exampleMissing = false;
+const EXAMPLE_FILE = /[\\/]sandbox[\\/]examples[\\/][^\\/]+[\\/][^\\/]+$/;
 const server = http.createServer(async (req, res) => {
 	const file = path.join(dist, decodeURIComponent(new URL(req.url, 'http://x').pathname));
 
 	if (compilerDelay && file.endsWith('occ21.wasm')) {
 		await new Promise((resolve) => setTimeout(resolve, compilerDelay));
+	}
+	if (exampleDelay && EXAMPLE_FILE.test(file)) {
+		await new Promise((resolve) => setTimeout(resolve, exampleDelay));
+	}
+	if (exampleMissing && EXAMPLE_FILE.test(file)) {
+		res.writeHead(404).end('not found');
+		return;
 	}
 
 	if (!file.startsWith(dist) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
@@ -260,6 +272,56 @@ for (const name of args.length ? args : ['chromium', 'firefox', 'webkit']) {
 		await page.evaluate(() => { location.hash = '#example=nonesuch'; });
 		await statusIs(/There is no example called "nonesuch"/, 10000);
 	});
+	await step('Run pressed while an example is still on its way runs that example, not the one before', async () => {
+		/* long enough for the clicks of this test to come before the example on the slowest machine */
+		exampleDelay = 3000;
+		await example('Greatest common divisor');
+		await page.click('#sbx-run');
+		await statusIs(/^Opening .Greatest common divisor/, 5000);
+		await page.waitForSelector('.sbx-tab.is-active:has-text("gcd/gcd.occ")');
+		await terminalShows('gcd (1071, 462) = 21');
+		await statusIs(/gcd\.occ ended/);
+	});
+	exampleDelay = 0;
+	await step('of two examples asked for one after the other, the second is the one that opens', async () => {
+		exampleDelay = 3000;
+		await example('A times table');
+		await example('Producer and consumer');
+		await page.waitForSelector('.sbx-tab.is-active:has-text("squares/squares.occ")');
+		exampleDelay = 0;
+		/* the first arrived before the second, and is not wanted any more */
+		await page.waitForTimeout(1000);
+		if (await page.locator('.sbx-tab:has-text("times-table/table.occ")').count() !== 0) {
+			throw new Error('the first was opened as well');
+		}
+		if (await page.locator('.sbx-tab.is-active:has-text("squares/squares.occ")').count() !== 1) {
+			throw new Error('the second is not on show any more');
+		}
+		if (/^Opening/.test(await page.textContent('#sbx-status'))) {
+			throw new Error('the status still says that something is being opened');
+		}
+	});
+	exampleDelay = 0;
+	await step('an example that cannot be fetched says so, and Run does not start what was there before', async () => {
+		const reported = errors.length;
+
+		exampleDelay = 3000;
+		exampleMissing = true;
+		await example('Protocols');
+		await page.click('#sbx-run');
+		await statusIs(/Could not load the example/, 10000);
+		await page.waitForTimeout(1500);
+		if (!/Could not load the example/.test(await page.textContent('#sbx-status'))) {
+			throw new Error('something was run: ' + await page.textContent('#sbx-status'));
+		}
+		if (await page.locator('.sbx-tab.is-active:has-text("squares/squares.occ")').count() !== 1) {
+			throw new Error('the file on show is not the one that was there before');
+		}
+		/* the browser's own complaint about the missing file is expected here */
+		errors.length = reported;
+	});
+	exampleDelay = 0;
+	exampleMissing = false;
 	await step('a mistake is marked in the editor and listed', async () => {
 		await example('Hello world');
 		await page.click('#sbx-editor .view-lines');

@@ -29,6 +29,8 @@ const WORKSPACE = 'workspace';
 let ws = { files: {}, open: [], active: null, mains: {}, debug: false };
 let store, monaco, editor, builder, runner, examples = [];
 let running = null, building = false;
+/* the example that was asked for and whose files have yet to arrive: { name, replace, promise, text, before }, or null */
+let opening = null;
 /* the compiler: 'loading' (fetched in the background from the moment the page opens), 'ready' or 'failed' */
 const compiler = { state: 'loading', done: 0, total: 0, message: '', waiting: null };
 const models = new Map();
@@ -360,6 +362,19 @@ function stopProgram() {
 }
 
 async function run() {
+	/*
+	 * An example that was just asked for is what Run is meant for: wait
+	 * until it is there, and do not start what was on show before it.
+	 */
+	for (let pending = opening; pending; pending = (opening === pending) ? null : opening) {
+		try {
+			await pending.promise;
+		} catch (e) {
+			/* it could not be fetched, and the status says so */
+			return;
+		}
+	}
+
 	const project = ws.active ? projectOf(ws.active) : projectOf(Object.keys(ws.files)[0] || '');
 	const main = mainOf(project);
 
@@ -466,26 +481,67 @@ async function run() {
 }
 //}}}
 //{{{  examples, import, export
-async function loadExample(example, { replace = false } = {}) {
+/*
+ * Open an example: at once if it is in the workspace already (unless it is
+ * to be put back as it was), else when its files have been fetched.  Until
+ * then it is `opening': Run waits for it, and asking for another example
+ * takes its place, so that the one asked for last is the one that opens.
+ * Gives true when the example is on show, false when another took its place.
+ */
+function loadExample(example, { replace = false } = {}) {
 	const existing = inProject(example.name);
 
 	if (existing.length > 0 && !replace) {
+		stopOpening();
 		show(existing.includes(`${example.name}/${example.main}`) ? `${example.name}/${example.main}` : existing[0]);
-		return;
+		return Promise.resolve(true);
+	}
+	if (opening && opening.name === example.name && opening.replace === replace) {
+		/* asked for twice */
+		return opening.promise;
 	}
 
-	const texts = await Promise.all(example.files.map(async (file) => {
-		const response = await fetch(new URL(`${example.name}/${file}`, URLS.examples));
+	const before = opening ? opening.before : { text: $('sbx-status').textContent, kind: $('sbx-status').dataset.kind || '' };
+	const mine = { name: example.name, replace, promise: null, text: `Opening \u201c${example.title}\u201d\u2026`, before };
 
-		if (!response.ok) {
-			throw new Error(`${file}: ${response.status}`);
+	mine.promise = (async () => {
+		try {
+			const texts = await Promise.all(example.files.map(async (file) => {
+				const response = await fetch(new URL(`${example.name}/${file}`, URLS.examples));
+
+				if (!response.ok) {
+					throw new Error(`${file}: ${response.status}`);
+				}
+				return response.text();
+			}));
+
+			if (opening !== mine) {
+				return false;
+			}
+			example.files.forEach((file, i) => putFile(`${example.name}/${file}`, texts[i]));
+			ws.mains[example.name] = `${example.name}/${example.main}`;
+			stopOpening();
+			show(`${example.name}/${example.main}`);
+			return true;
+		} finally {
+			if (opening === mine) {
+				stopOpening();
+			}
 		}
-		return response.text();
-	}));
+	})();
+	opening = mine;
+	status(mine.text, 'busy');
+	return mine.promise;
+}
 
-	example.files.forEach((file, i) => putFile(`${example.name}/${file}`, texts[i]));
-	ws.mains[example.name] = `${example.name}/${example.main}`;
-	show(`${example.name}/${example.main}`);
+/* nothing is on its way any more: the status says what it said before, unless something else has spoken since */
+function stopOpening() {
+	const was = opening;
+
+	opening = null;
+	if (was && $('sbx-status').textContent === was.text) {
+		status(was.before.text, was.before.kind);
+	}
 }
 
 /*
@@ -507,16 +563,18 @@ async function followLink() {
 		status(`There is no example called "${name}".`, 'error');
 		return false;
 	}
+	let opened;
+
 	try {
-		await loadExample(example);
+		opened = await loadExample(example);
 	} catch (e) {
 		status(`Could not load the example: ${e.message}`, 'error');
 		return false;
 	}
-	if (asked.has('run')) {
+	if (opened && asked.has('run')) {
 		run();
 	}
-	return true;
+	return opened;
 }
 
 function chooseExample() {
@@ -664,6 +722,8 @@ async function start() {
 	examples = await fetch(new URL('index.json', URLS.examples)).then((r) => (r.ok ? r.json() : [])).catch(() => []);
 	if (await followLink()) {
 		/* the example that the link asked for is on show */
+	} else if (opening) {
+		/* another example was asked for meanwhile, and is on its way */
 	} else if (Object.keys(ws.files).length === 0 && examples.length > 0) {
 		await loadExample(examples[0]).catch(() => {});
 	} else if (ws.active) {
